@@ -62,11 +62,11 @@ export function generateInviteCode(length = 6): string {
 }
 
 /**
- * Resolves whether a Party currently has Ad-Free status based on:
- * 1. Global Ads Master Switch (`!monetization.ads_enabled_globally`)
+ * Resolves whether a Party currently has Ad-Free and Rewarded-Ad-Free status based on:
+ * 1. Global Ads Master Switch (`!monetization.ads_enabled_globally`) & `enable_rewarded_ads`
  * 2. Current Game override (`ads_mode === 'force_on'` vs `'force_off'`)
- * 3. Party manual override (`party.ad_free_override === true`)
- * 4. Host active entitlement (`hostProfile.ad_free_until > NOW()`)
+ * 3. Party manual overrides (`party.ad_free_override`, `party.rewarded_ad_free_override`)
+ * 4. Host active entitlement (`hostProfile.ad_free_until`, `hostProfile.rewarded_ad_free_until`)
  */
 export function resolvePartyAdFreeStatus(params: {
   party: Party | null;
@@ -75,37 +75,82 @@ export function resolvePartyAdFreeStatus(params: {
   monetization: MonetizationSettings;
 }): {
   isAdFree: boolean;
+  isRewardedAdFree: boolean;
   reason: string;
+  rewardedReason: string;
 } {
   const { party, hostProfile, currentGame, monetization } = params;
 
+  let isAdFree = false;
+  let reason = "Standard Ad-Supported Party";
+  let isRewardedAdFree = false;
+  let rewardedReason = "Standard Rewarded Ads Active";
+
+  // 1. Global master switches
   if (!monetization.ads_enabled_globally) {
-    return { isAdFree: true, reason: "Global Ads Disabled by Admin" };
+    return {
+      isAdFree: true,
+      isRewardedAdFree: true,
+      reason: "Global Ads Disabled by Admin",
+      rewardedReason: "Global Ads Disabled by Admin",
+    };
   }
 
+  if (!monetization.enable_rewarded_ads) {
+    isRewardedAdFree = true;
+    rewardedReason = "Rewarded Ads Disabled by Admin";
+  }
+
+  // 2. Commercial / Interstitial Break resolution
   if (currentGame?.ads_mode === "force_on") {
     if (party?.ad_free_override) {
-      return { isAdFree: true, reason: "Admin Party Override" };
+      isAdFree = true;
+      reason = "Admin Party Override";
+    } else {
+      isAdFree = false;
+      reason = "Game Forces Ads On";
     }
-    return { isAdFree: false, reason: "Game Forces Ads On" };
-  }
-
-  if (currentGame?.ads_mode === "force_off") {
-    return { isAdFree: true, reason: "Sponsor / Ad-Free Game" };
-  }
-
-  if (party?.ad_free_override) {
-    return { isAdFree: true, reason: "Party Ad-Free Override Enabled" };
-  }
-
-  if (hostProfile?.ad_free_until) {
+  } else if (currentGame?.ads_mode === "force_off") {
+    isAdFree = true;
+    reason = "Sponsor / Ad-Free Game";
+    isRewardedAdFree = true;
+    rewardedReason = "Sponsor / Ad-Free Game";
+  } else if (party?.ad_free_override) {
+    isAdFree = true;
+    reason = "Party Ad-Free Override Enabled";
+  } else if (hostProfile?.ad_free_until) {
     const expiresAt = new Date(hostProfile.ad_free_until).getTime();
     if (expiresAt > Date.now()) {
-      return { isAdFree: true, reason: "Host Ad-Free Pass Active" };
+      isAdFree = true;
+      reason = "Host Ad-Free Pass Active";
     }
   }
 
-  return { isAdFree: false, reason: "Standard Ad-Supported Party" };
+  // 3. Rewarded Ad Free resolution (Tiered / Separate perk)
+  if (!isRewardedAdFree) {
+    if (party?.rewarded_ad_free_override) {
+      isRewardedAdFree = true;
+      rewardedReason = "Party Rewarded Ad-Free Override Enabled";
+    } else if (hostProfile?.rewarded_ad_free_until) {
+      const rewExpiresAt = new Date(hostProfile.rewarded_ad_free_until).getTime();
+      if (rewExpiresAt > Date.now()) {
+        isRewardedAdFree = true;
+        rewardedReason = "Host Rewarded VIP Perk Active";
+      }
+    } else if (hostProfile?.ad_free_until && new Date(hostProfile.ad_free_until).getTime() > Date.now()) {
+      const plan = hostProfile.active_plan_type;
+      if (
+        (plan === "party_pass_24h" && monetization.plan_party_pass_grants_rewarded_free) ||
+        (plan === "pro_monthly" && monetization.plan_pro_monthly_grants_rewarded_free) ||
+        (plan === "lifetime" && monetization.plan_lifetime_grants_rewarded_free)
+      ) {
+        isRewardedAdFree = true;
+        rewardedReason = `Host Tier (${plan}) Grants Instant Rewards`;
+      }
+    }
+  }
+
+  return { isAdFree, isRewardedAdFree, reason, rewardedReason };
 }
 
 /**

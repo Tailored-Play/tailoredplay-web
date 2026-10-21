@@ -14,6 +14,8 @@ export interface Profile {
   avatar_url: string;
   role: UserRole;
   ad_free_until: string | null;
+  active_plan_type?: PlanType | null;
+  rewarded_ad_free_until?: string | null;
   email?: string | null;
   created_at: string;
 }
@@ -24,9 +26,14 @@ export interface MonetizationSettings {
   enable_web_banners: boolean;
   enable_preroll_ads: boolean;
   enable_midgame_ads: boolean;
+  enable_rewarded_ads: boolean;
+  midgame_ad_cooldown_seconds: number;
   plan_party_pass_enabled: boolean;
   plan_pro_monthly_enabled: boolean;
   plan_lifetime_enabled: boolean;
+  plan_party_pass_grants_rewarded_free: boolean;
+  plan_pro_monthly_grants_rewarded_free: boolean;
+  plan_lifetime_grants_rewarded_free: boolean;
   party_pass_price_usd: number;
   party_pass_price_ars: number;
   pro_monthly_price_usd: number;
@@ -64,6 +71,7 @@ export interface Party {
   current_round: number;
   network_room_code: string | null;
   ad_free_override: boolean;
+  rewarded_ad_free_override?: boolean;
   voice_provider_type: VoiceProviderType;
   voice_room_url: string | null;
   created_at: string;
@@ -128,9 +136,17 @@ export interface TailoredInitializeSessionPayload {
   networkRoomCode: string;
   syncType: GameSyncType;
   isAdFree: boolean;
+  isRewardedAdFree: boolean;
+  adCooldownSeconds: number;
   roundNumber: number;
   currentUser: TailoredBridgeUser;
   partyMembers: TailoredBridgeUser[];
+}
+
+export interface TailoredAdStatusPayload {
+  isAdFree: boolean;
+  isRewardedAdFree: boolean;
+  adCooldownSeconds: number;
 }
 
 export type TailoredUnityEventType =
@@ -138,6 +154,7 @@ export type TailoredUnityEventType =
   | "PublishRelayCode"
   | "SubmitScore"
   | "RequestCommercialBreak"
+  | "RequestRewardedAd"
   | "NotifyGameEnded"
   | "BroadcastPartyEvent";
 
@@ -148,6 +165,8 @@ export interface TailoredUnityEventDetail {
     score?: number;
     metadata?: Record<string, unknown>;
     placement?: string;
+    rewarded?: boolean;
+    vipInstantGrant?: boolean;
     summaryJson?: string;
     eventName?: string;
     data?: string;

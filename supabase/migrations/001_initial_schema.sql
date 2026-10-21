@@ -15,6 +15,8 @@ create table if not exists public.profiles (
   avatar_url text not null,
   role text not null default 'user' check (role in ('user', 'admin')),
   ad_free_until timestamptz null,
+  active_plan_type text null check (active_plan_type in ('party_pass_24h', 'pro_monthly', 'lifetime')),
+  rewarded_ad_free_until timestamptz null,
   created_at timestamptz not null default now()
 );
 
@@ -73,9 +75,14 @@ create table if not exists public.monetization_settings (
   enable_web_banners boolean not null default true,
   enable_preroll_ads boolean not null default true,
   enable_midgame_ads boolean not null default true,
+  enable_rewarded_ads boolean not null default true,
+  midgame_ad_cooldown_seconds int not null default 120,
   plan_party_pass_enabled boolean not null default true,
   plan_pro_monthly_enabled boolean not null default true,
   plan_lifetime_enabled boolean not null default true,
+  plan_party_pass_grants_rewarded_free boolean not null default false,
+  plan_pro_monthly_grants_rewarded_free boolean not null default true,
+  plan_lifetime_grants_rewarded_free boolean not null default true,
   party_pass_price_usd numeric(10,2) not null default 9.99,
   party_pass_price_ars numeric(12,2) not null default 9900.00,
   pro_monthly_price_usd numeric(10,2) not null default 29.00,
@@ -126,6 +133,7 @@ create table if not exists public.parties (
   current_round int not null default 1,
   network_room_code text null,
   ad_free_override boolean not null default false,
+  rewarded_ad_free_override boolean not null default false,
   voice_provider_type text not null default 'external_link' check (voice_provider_type in ('none', 'external_link', 'livekit', 'daily')),
   voice_room_url text null,
   created_at timestamptz not null default now()

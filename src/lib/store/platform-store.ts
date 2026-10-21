@@ -42,9 +42,14 @@ export const DEFAULT_MONETIZATION_SETTINGS: MonetizationSettings = {
   enable_web_banners: true,
   enable_preroll_ads: true,
   enable_midgame_ads: true,
+  enable_rewarded_ads: true,
+  midgame_ad_cooldown_seconds: 120,
   plan_party_pass_enabled: true,
   plan_pro_monthly_enabled: true,
   plan_lifetime_enabled: true,
+  plan_party_pass_grants_rewarded_free: false,
+  plan_pro_monthly_grants_rewarded_free: true,
+  plan_lifetime_grants_rewarded_free: true,
   party_pass_price_usd: 9.99,
   party_pass_price_ars: 9900,
   pro_monthly_price_usd: 29.0,
@@ -159,7 +164,9 @@ export interface BroadcastEventPacket {
     | "STORE_UPDATED"
     | "UNITY_CUSTOM_EVENT"
     | "RELAY_CODE_PUBLISHED"
-    | "PARTY_STATE_CHANGED";
+    | "PARTY_STATE_CHANGED"
+    | "PARTY_AD_BREAK_TRIGGERED"
+    | "PARTY_AD_STATUS_UPDATED";
   key?: string;
   partyId?: string;
   payload?: unknown;
@@ -323,7 +330,7 @@ export async function ensureAnonymousOrCurrentProfile(): Promise<Profile> {
 
 export async function updateProfileIdentity(
   userId: string,
-  updates: Partial<Pick<Profile, "username" | "avatar_url" | "role" | "ad_free_until">>
+  updates: Partial<Pick<Profile, "username" | "avatar_url" | "role" | "ad_free_until" | "active_plan_type" | "rewarded_ad_free_until">>
 ): Promise<Profile | null> {
   const supabase = getSupabaseBrowserClient();
   if (supabase) {
@@ -494,6 +501,14 @@ export async function grantHostEntitlement(params: {
 
   const grantedUntil = new Date(now + durationMs).toISOString();
 
+  const monetization = await getMonetizationSettings();
+  let grantsRewardedFree = false;
+  if (planType === "party_pass_24h" && monetization.plan_party_pass_grants_rewarded_free) grantsRewardedFree = true;
+  if (planType === "pro_monthly" && monetization.plan_pro_monthly_grants_rewarded_free) grantsRewardedFree = true;
+  if (planType === "lifetime" && monetization.plan_lifetime_grants_rewarded_free) grantsRewardedFree = true;
+
+  const rewardedUntil = grantsRewardedFree ? grantedUntil : null;
+
   const logEntry: EntitlementLog = {
     id:
       typeof crypto !== "undefined" && crypto.randomUUID
@@ -518,13 +533,21 @@ export async function grantHostEntitlement(params: {
   );
   writeLocal(STORAGE_KEYS.ENTITLEMENTS, [logEntry, ...existingLogs]);
 
-  return updateProfileIdentity(userId, { ad_free_until: grantedUntil });
+  return updateProfileIdentity(userId, {
+    ad_free_until: grantedUntil,
+    active_plan_type: planType,
+    rewarded_ad_free_until: rewardedUntil,
+  });
 }
 
 export async function revokeHostEntitlement(
   userId: string
 ): Promise<Profile | null> {
-  return updateProfileIdentity(userId, { ad_free_until: null });
+  return updateProfileIdentity(userId, {
+    ad_free_until: null,
+    active_plan_type: null,
+    rewarded_ad_free_until: null,
+  });
 }
 
 export async function getEntitlementLogs(): Promise<EntitlementLog[]> {

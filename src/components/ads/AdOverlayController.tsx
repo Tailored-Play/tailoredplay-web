@@ -66,52 +66,70 @@ interface AdOverlayControllerProps {
   isOpen: boolean;
   placement: string;
   isAdFree: boolean;
+  isRewardedAdFree?: boolean;
+  adKind?: "commercial" | "rewarded";
   isHost: boolean;
   durationSeconds?: number;
   onAdCompleted: () => void;
+  onAdDismissedEarly?: () => void;
   onOpenHostUpgrade: () => void;
 }
 
 /**
  * Wraps the Unity WebGL canvas to display Google AdSense H5 Games Ads (`adBreak`)
  * or fall back to an internal 15-second House Ad / Host Upgrade countdown overlay.
- * Automatically calls `onAdCompleted` (which invokes `ResumeFromAd` in Unity)
- * on completion, Host upgrade, or ad-blocker error.
+ * Supports both commercial breaks (ResumeFromAd) and opt-in rewarded ads (CompleteRewardedAd).
  */
 export function AdOverlayController({
   isOpen,
   placement,
   isAdFree,
+  isRewardedAdFree = false,
+  adKind = "commercial",
   isHost,
   durationSeconds = 15,
   onAdCompleted,
+  onAdDismissedEarly,
   onOpenHostUpgrade,
 }: AdOverlayControllerProps) {
   const [secondsLeft, setSecondsLeft] = useState(durationSeconds);
   const [usingHouseFallback, setUsingHouseFallback] = useState(false);
 
-  // Immediately resume Unity if party becomes Ad-Free while overlay is open
+  const isExempt = adKind === "rewarded" ? isRewardedAdFree : isAdFree;
+
+  // Immediately resume/reward if party becomes Ad-Free while overlay is open
   useEffect(() => {
-    if (isOpen && isAdFree) {
+    if (isOpen && isExempt) {
       onAdCompleted();
     }
-  }, [isOpen, isAdFree, onAdCompleted]);
+  }, [isOpen, isExempt, onAdCompleted]);
 
   useEffect(() => {
-    if (!isOpen || isAdFree) return;
+    if (!isOpen || isExempt) return;
 
     setSecondsLeft(durationSeconds);
 
     // Attempt Google H5 Games Ads API (`window.adBreak`) first if present
     if (typeof window !== "undefined" && typeof window.adBreak === "function") {
       try {
-        window.adBreak({
-          type: placement === "preroll" ? "preroll" : "next",
-          name: placement || "midgame_break",
-          adBreakDone: () => {
-            onAdCompleted();
-          },
-        });
+        if (adKind === "rewarded") {
+          window.adBreak({
+            type: "reward",
+            name: placement || "rewarded_bonus",
+            adBreakDone: (info: unknown) => {
+              // If ad finished or rewarded
+              onAdCompleted();
+            },
+          });
+        } else {
+          window.adBreak({
+            type: placement === "preroll" ? "preroll" : "next",
+            name: placement || "midgame_break",
+            adBreakDone: () => {
+              onAdCompleted();
+            },
+          });
+        }
         return;
       } catch (err) {
         console.warn(
@@ -133,7 +151,7 @@ export function AdOverlayController({
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [isOpen, isAdFree, placement, durationSeconds, onAdCompleted]);
+  }, [isOpen, isExempt, adKind, placement, durationSeconds, onAdCompleted]);
 
   useEffect(() => {
     if (isOpen && usingHouseFallback && secondsLeft === 0) {
@@ -141,7 +159,7 @@ export function AdOverlayController({
     }
   }, [isOpen, usingHouseFallback, secondsLeft, onAdCompleted]);
 
-  if (!isOpen || isAdFree) return null;
+  if (!isOpen || isExempt) return null;
 
   return (
     <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-slate-950/92 p-6 text-center backdrop-blur-md">
@@ -151,15 +169,16 @@ export function AdOverlayController({
         </div>
 
         <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-indigo-300">
-          <span>Commercial Break • {placement}</span>
+          <span>{adKind === "rewarded" ? "Sponsored Reward" : "Commercial Break"} • {placement}</span>
         </div>
 
         <h3 className="mt-3 text-lg font-extrabold text-white">
-          Keep Your Team Flow Uninterrupted
+          {adKind === "rewarded" ? "Unlock Your In-Game Bonus" : "Keep Your Team Flow Uninterrupted"}
         </h3>
         <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
-          Unity audio & game loop are paused (`Time.timeScale = 0`). Your game
-          will resume automatically when the countdown finishes.
+          {adKind === "rewarded"
+            ? "Watch this short sponsor message to claim your in-game reward. You can cancel at any time."
+            : "Unity audio & game loop are paused (`Time.timeScale = 0`). Your game will resume automatically when the countdown finishes."}
         </p>
 
         {/* Progress Bar */}
@@ -180,13 +199,30 @@ export function AdOverlayController({
             Unity Audio Paused
           </span>
           <span className="font-mono font-bold text-amber-300">
-            Resuming in {secondsLeft}s...
+            {adKind === "rewarded" ? `Reward grants in ${secondsLeft}s...` : `Resuming in ${secondsLeft}s...`}
           </span>
         </div>
 
-        {/* 1-Click Host Checkout CTA */}
+        {/* 1-Click Host Checkout CTA or Rewarded Cancel */}
         <div className="mt-5 space-y-2">
-          {isHost ? (
+          {adKind === "rewarded" ? (
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={onAdDismissedEarly || onAdCompleted}
+                className="flex-1 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2.5 text-xs font-semibold text-slate-300 hover:text-white"
+              >
+                Cancel & Skip Reward
+              </button>
+              <button
+                type="button"
+                onClick={onAdCompleted}
+                className="flex-1 rounded-xl bg-gradient-to-r from-indigo-500 to-emerald-500 px-3 py-2.5 text-xs font-bold text-white shadow-lg"
+              >
+                Dev: Complete & Grant
+              </button>
+            </div>
+          ) : isHost ? (
             <button
               type="button"
               onClick={onOpenHostUpgrade}
@@ -204,15 +240,16 @@ export function AdOverlayController({
             </div>
           )}
 
-          {/* Dev Quick-Skip button for rapid testing */}
-          <button
-            type="button"
-            onClick={onAdCompleted}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 underline hover:text-slate-300"
-          >
-            <Play className="h-3 w-3" />
-            <span>Dev Test: Skip Countdown & Trigger ResumeFromAd()</span>
-          </button>
+          {adKind !== "rewarded" && (
+            <button
+              type="button"
+              onClick={onAdCompleted}
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 underline hover:text-slate-300"
+            >
+              <Play className="h-3 w-3" />
+              <span>Dev Test: Skip Countdown & Trigger ResumeFromAd()</span>
+            </button>
+          )}
         </div>
       </div>
     </div>

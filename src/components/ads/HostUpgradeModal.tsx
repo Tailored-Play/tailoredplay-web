@@ -47,6 +47,7 @@ export function HostUpgradeModal({
     usd: number;
     ars: number;
     enabled: boolean;
+    grantsRewardedFree: boolean;
   }> = [
     {
       id: "party_pass_24h",
@@ -57,6 +58,7 @@ export function HostUpgradeModal({
       usd: monetization.party_pass_price_usd,
       ars: monetization.party_pass_price_ars,
       enabled: monetization.plan_party_pass_enabled,
+      grantsRewardedFree: monetization.plan_party_pass_grants_rewarded_free,
     },
     {
       id: "pro_monthly",
@@ -67,6 +69,7 @@ export function HostUpgradeModal({
       usd: monetization.pro_monthly_price_usd,
       ars: monetization.pro_monthly_price_ars,
       enabled: monetization.plan_pro_monthly_enabled,
+      grantsRewardedFree: monetization.plan_pro_monthly_grants_rewarded_free,
     },
     {
       id: "lifetime",
@@ -77,6 +80,7 @@ export function HostUpgradeModal({
       usd: monetization.lifetime_price_usd,
       ars: monetization.lifetime_price_ars,
       enabled: monetization.plan_lifetime_enabled,
+      grantsRewardedFree: monetization.plan_lifetime_grants_rewarded_free,
     },
   ];
   const availablePlans = allPlans.filter((p) => p.enabled);
@@ -222,6 +226,12 @@ export function HostUpgradeModal({
                     <p className="mt-1 text-xs text-slate-400">
                       {plan.description}
                     </p>
+                    {plan.grantsRewardedFree && (
+                      <span className="mt-2 inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                        <Sparkles className="h-3 w-3" />
+                        <span>Instant VIP Rewarded Ad Perks Included</span>
+                      </span>
+                    )}
                   </div>
                   <div className="shrink-0 text-right">
                     <div className="text-base font-extrabold text-amber-300">

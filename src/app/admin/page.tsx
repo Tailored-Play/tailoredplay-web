@@ -805,6 +805,11 @@ export default function AdminDashboardPage() {
                   label: "Mid-Game Commercial Breaks (`RequestCommercialBreak`)",
                   desc: "Respond to Unity C# `RequestCommercialBreak()` calls with an ad overlay.",
                 },
+                {
+                  key: "enable_rewarded_ads" as const,
+                  label: "Opt-In Rewarded Ads (`RequestRewardedAd`)",
+                  desc: "Allow Unity games to present voluntary rewarded ads for bonus points/hints.",
+                },
               ].map((item) => (
                 <label
                   key={item.key}
@@ -831,6 +836,27 @@ export default function AdminDashboardPage() {
                   />
                 </label>
               ))}
+
+              <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-4">
+                <label className="block text-xs font-bold text-white">
+                  Mid-Game Ad Cooldown (Seconds)
+                </label>
+                <p className="mt-0.5 text-[11px] text-slate-400">
+                  Minimum real-time seconds between commercial breaks to avoid audience fatigue.
+                </p>
+                <input
+                  type="number"
+                  min={0}
+                  value={monetization.midgame_ad_cooldown_seconds ?? 120}
+                  onChange={async (e) => {
+                    await updateMonetizationSettings({
+                      midgame_ad_cooldown_seconds: Number(e.target.value),
+                    });
+                    await refreshState();
+                  }}
+                  className="mt-2 w-32 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
+                />
+              </div>
             </div>
           </div>
 
@@ -902,6 +928,22 @@ export default function AdminDashboardPage() {
                     />
                   </div>
                 </div>
+                <div className="mt-2.5">
+                  <label className="flex cursor-pointer items-center gap-2 text-[11px] text-slate-300">
+                    <input
+                      type="checkbox"
+                      checked={monetization.plan_party_pass_grants_rewarded_free}
+                      onChange={async (e) => {
+                        await updateMonetizationSettings({
+                          plan_party_pass_grants_rewarded_free: e.target.checked,
+                        });
+                        await refreshState();
+                      }}
+                      className="h-3.5 w-3.5 rounded accent-amber-400"
+                    />
+                    <span>Include Instant Rewarded Ad VIP Bypass (`isRewardedAdFree`)</span>
+                  </label>
+                </div>
               </div>
 
               {/* Plan 2: Pro Monthly */}
@@ -959,6 +1001,22 @@ export default function AdminDashboardPage() {
                     />
                   </div>
                 </div>
+                <div className="mt-2.5">
+                  <label className="flex cursor-pointer items-center gap-2 text-[11px] text-slate-300">
+                    <input
+                      type="checkbox"
+                      checked={monetization.plan_pro_monthly_grants_rewarded_free}
+                      onChange={async (e) => {
+                        await updateMonetizationSettings({
+                          plan_pro_monthly_grants_rewarded_free: e.target.checked,
+                        });
+                        await refreshState();
+                      }}
+                      className="h-3.5 w-3.5 rounded accent-amber-400"
+                    />
+                    <span>Include Instant Rewarded Ad VIP Bypass (`isRewardedAdFree`)</span>
+                  </label>
+                </div>
               </div>
 
               {/* Plan 3: Lifetime Unlock */}
@@ -1015,6 +1073,22 @@ export default function AdminDashboardPage() {
                       className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
                     />
                   </div>
+                </div>
+                <div className="mt-2.5">
+                  <label className="flex cursor-pointer items-center gap-2 text-[11px] text-slate-300">
+                    <input
+                      type="checkbox"
+                      checked={monetization.plan_lifetime_grants_rewarded_free}
+                      onChange={async (e) => {
+                        await updateMonetizationSettings({
+                          plan_lifetime_grants_rewarded_free: e.target.checked,
+                        });
+                        await refreshState();
+                      }}
+                      className="h-3.5 w-3.5 rounded accent-amber-400"
+                    />
+                    <span>Include Instant Rewarded Ad VIP Bypass (`isRewardedAdFree`)</span>
+                  </label>
                 </div>
               </div>
             </div>
@@ -1181,8 +1255,31 @@ export default function AdminDashboardPage() {
                           <CheckCircle2 className="h-3 w-3" />
                           <span>
                             {p.ad_free_override
-                              ? "Ad-Free Override ON"
-                              : "Override OFF"}
+                              ? "Ad-Free ON"
+                              : "Ad-Free OFF"}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await updatePartyState(p.id, {
+                              rewarded_ad_free_override: !p.rewarded_ad_free_override,
+                            });
+                            await loadAdminData();
+                          }}
+                          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                            p.rewarded_ad_free_override
+                              ? "border-amber-500/40 bg-amber-500/20 text-amber-300"
+                              : "border-slate-700 bg-slate-800 text-slate-400 hover:text-white"
+                          }`}
+                          title="Instant VIP Rewarded Ads Bypass"
+                        >
+                          <Crown className="h-3 w-3" />
+                          <span>
+                            {p.rewarded_ad_free_override
+                              ? "Rewarded VIP ON"
+                              : "Rewarded VIP OFF"}
                           </span>
                         </button>
 

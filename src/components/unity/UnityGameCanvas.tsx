@@ -26,6 +26,7 @@ import {
   Radio,
   Send,
   ShieldAlert,
+  Sparkles,
   Trophy,
   Volume2,
   Wifi,
@@ -179,6 +180,7 @@ interface UnityGameCanvasProps {
   currentUser: Profile;
   members: PartyMember[];
   isAdFree: boolean;
+  isRewardedAdFree: boolean;
   monetization: MonetizationSettings;
   onPublishRelayCode: (joinCode: string) => Promise<void>;
   onSubmitScore: (
@@ -196,6 +198,7 @@ export function UnityGameCanvas({
   currentUser,
   members,
   isAdFree,
+  isRewardedAdFree,
   monetization,
   onPublishRelayCode,
   onSubmitScore,
@@ -211,10 +214,13 @@ export function UnityGameCanvas({
   const [adBreakState, setAdBreakState] = useState<{
     isOpen: boolean;
     placement: string;
+    adKind: "commercial" | "rewarded";
   }>({
     isOpen: !isAdFree && monetization.enable_preroll_ads,
     placement: "preroll",
+    adKind: "commercial",
   });
+  const lastCommercialAdTimestampRef = useRef<number>(0);
 
   // Bridge Simulator State & Console Logs
   const [bridgeLogs, setBridgeLogs] = useState<
@@ -290,6 +296,8 @@ export function UnityGameCanvas({
       networkRoomCode: party.network_room_code || "",
       syncType: game.sync_type,
       isAdFree,
+      isRewardedAdFree,
+      adCooldownSeconds: monetization.midgame_ad_cooldown_seconds ?? 120,
       roundNumber: party.current_round || 1,
       currentUser: {
         id: currentUser.id,
@@ -306,7 +314,20 @@ export function UnityGameCanvas({
         isHost: m.role === "host",
       })),
     };
-  }, [party, game.sync_type, isAdFree, currentUser, isHost, members]);
+  }, [party, game.sync_type, isAdFree, isRewardedAdFree, monetization.midgame_ad_cooldown_seconds, currentUser, isHost, members]);
+
+  // Sync ad status updates live to Unity (e.g. if Host buys an Ad-Free pass during game)
+  useEffect(() => {
+    dispatchToUnity(
+      "TailoredManager",
+      "UpdateAdStatus",
+      JSON.stringify({
+        isAdFree,
+        isRewardedAdFree,
+        adCooldownSeconds: monetization.midgame_ad_cooldown_seconds ?? 120,
+      })
+    );
+  }, [isAdFree, isRewardedAdFree, monetization.midgame_ad_cooldown_seconds, dispatchToUnity]);
 
   // Check if a real Unity WebGL build exists at game.r2_base_url
   useEffect(() => {
@@ -367,10 +388,45 @@ export function UnityGameCanvas({
         }
         case "RequestCommercialBreak": {
           const placement = detail.payload?.placement || "midgame";
-          if (isAdFree || !monetization.enable_midgame_ads) {
-            dispatchToUnity("TailoredManager", "ResumeFromAd", "true");
+          const now = Date.now();
+          const cooldownMs = (monetization.midgame_ad_cooldown_seconds ?? 120) * 1000;
+          const onCooldown = now - lastCommercialAdTimestampRef.current < cooldownMs;
+
+          if (isAdFree || !monetization.enable_midgame_ads || onCooldown) {
+            dispatchToUnity(
+              "TailoredManager",
+              "ResumeFromAd",
+              JSON.stringify({
+                completed: false,
+                skipped: true,
+                reason: isAdFree ? "ad_free" : onCooldown ? "cooldown" : "disabled",
+              })
+            );
           } else {
-            setAdBreakState({ isOpen: true, placement });
+            lastCommercialAdTimestampRef.current = now;
+            setAdBreakState({ isOpen: true, placement, adKind: "commercial" });
+
+            // Synchronize across whole party if Host
+            if (isHost) {
+              notifyBroadcast({
+                type: "PARTY_AD_BREAK_TRIGGERED",
+                partyId: party.id,
+                payload: { placement },
+              });
+            }
+          }
+          break;
+        }
+        case "RequestRewardedAd": {
+          const placement = detail.payload?.placement || "rewarded_bonus";
+          if (isRewardedAdFree || !monetization.enable_rewarded_ads) {
+            dispatchToUnity(
+              "TailoredManager",
+              "CompleteRewardedAd",
+              JSON.stringify({ placement, rewarded: true, vipInstantGrant: true })
+            );
+          } else {
+            setAdBreakState({ isOpen: true, placement, adKind: "rewarded" });
           }
           break;
         }
@@ -420,6 +476,13 @@ export function UnityGameCanvas({
         const data = packet.payload as { joinCode?: string };
         if (data?.joinCode) {
           dispatchToUnity("TailoredManager", "ReceiveRelayCode", data.joinCode);
+        }
+      } else if (packet.type === "PARTY_AD_BREAK_TRIGGERED" && !isHost) {
+        const data = packet.payload as { placement?: string };
+        const plc = data?.placement || "midgame";
+        if (!isAdFree && monetization.enable_midgame_ads) {
+          dispatchToUnity("TailoredManager", "PauseForExternalAd", plc);
+          setAdBreakState({ isOpen: true, placement: plc, adKind: "commercial" });
         }
       } else if (packet.type === "UNITY_CUSTOM_EVENT") {
         dispatchToUnity(
@@ -507,9 +570,29 @@ export function UnityGameCanvas({
   };
 
   const handleAdCompleted = useCallback(() => {
+    const wasRewarded = adBreakState.adKind === "rewarded";
+    const placement = adBreakState.placement;
     setAdBreakState((prev) => ({ ...prev, isOpen: false }));
-    dispatchToUnity("TailoredManager", "ResumeFromAd", "true");
-  }, [dispatchToUnity]);
+    if (wasRewarded) {
+      dispatchToUnity(
+        "TailoredManager",
+        "CompleteRewardedAd",
+        JSON.stringify({ placement, rewarded: true, vipInstantGrant: false })
+      );
+    } else {
+      dispatchToUnity("TailoredManager", "ResumeFromAd", "true");
+    }
+  }, [adBreakState.adKind, adBreakState.placement, dispatchToUnity]);
+
+  const handleAdDismissedEarly = useCallback(() => {
+    const placement = adBreakState.placement;
+    setAdBreakState((prev) => ({ ...prev, isOpen: false }));
+    dispatchToUnity(
+      "TailoredManager",
+      "CompleteRewardedAd",
+      JSON.stringify({ placement, rewarded: false, vipInstantGrant: false })
+    );
+  }, [adBreakState.placement, dispatchToUnity]);
 
   // Helper to simulate `.jslib` outbound events from the interactive test harness
   const emitSimulatedUnityEvent = (
@@ -605,8 +688,11 @@ export function UnityGameCanvas({
           isOpen={adBreakState.isOpen}
           placement={adBreakState.placement}
           isAdFree={isAdFree}
+          isRewardedAdFree={isRewardedAdFree}
+          adKind={adBreakState.adKind}
           isHost={isHost}
           onAdCompleted={handleAdCompleted}
+          onAdDismissedEarly={handleAdDismissedEarly}
           onOpenHostUpgrade={onOpenHostUpgrade}
         />
 
@@ -717,6 +803,19 @@ export function UnityGameCanvas({
                   >
                     <Megaphone className="h-3.5 w-3.5" />
                     <span>RequestCommercialBreak()</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      emitSimulatedUnityEvent("RequestRewardedAd", {
+                        placement: "bonus_hint_revealed",
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-500/25"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span>RequestRewardedAd()</span>
                   </button>
 
                   {isHost && (

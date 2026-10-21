@@ -445,6 +445,7 @@ export default function PartyRoomPage() {
               currentUser={profile}
               members={members}
               isAdFree={adFreeResolution.isAdFree}
+              isRewardedAdFree={adFreeResolution.isRewardedAdFree}
               monetization={monetization}
               onPublishRelayCode={handlePublishRelayCode}
               onSubmitScore={handleSubmitScore}
