@@ -2,16 +2,19 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useAuth } from "@/providers/AuthProvider";
 import { createParty, getGames } from "@/lib/store/platform-store";
 import { Game } from "@/types/database";
 import { WebBannerAdSlot } from "@/components/ads/AdOverlayController";
 import { HostUpgradeModal } from "@/components/ads/HostUpgradeModal";
 import {
+  AlertTriangle,
   ArrowRight,
   Clock,
   Crown,
   Gamepad2,
+  Plus,
   Sparkles,
   Users,
   Video,
@@ -126,8 +129,14 @@ export default function HomePage() {
                   games
                 </p>
               </div>
-              <span className="rounded-xl border border-indigo-500/30 bg-indigo-500/15 px-3 py-1 text-xs font-bold text-indigo-300">
-                {matchingGames.length} Matching Games
+              <span className={`rounded-xl border px-3 py-1 text-xs font-bold ${
+                games.length > 0
+                  ? "border-indigo-500/30 bg-indigo-500/15 text-indigo-300"
+                  : "border-amber-500/30 bg-amber-500/15 text-amber-300"
+              }`}>
+                {games.length > 0
+                  ? `${matchingGames.length} Matching Games`
+                  : "No Games Loaded"}
               </span>
             </div>
 
@@ -313,68 +322,91 @@ export default function HomePage() {
           </div>
         </div>
 
-        <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {(matchingGames.length > 0 ? matchingGames : games).map((game) => {
-            const isMatch =
-              game.min_players <= targetPlayers &&
-              targetPlayers <= game.max_players &&
-              game.ideal_duration_mins <= targetDurationMins;
-
-            return (
-              <div
-                key={game.id}
-                className={`group flex flex-col overflow-hidden rounded-2xl border bg-slate-900/80 transition ${
-                  isMatch
-                    ? "border-slate-800 hover:border-indigo-500/50"
-                    : "border-slate-900 opacity-60"
-                }`}
+        {games.length === 0 ? (
+          <div className="mt-6 rounded-3xl border border-amber-500/30 bg-gradient-to-br from-slate-900 via-amber-950/20 to-slate-900 p-8 text-center shadow-2xl">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-500/30 bg-amber-500/10 text-amber-400">
+              <AlertTriangle className="h-7 w-7" />
+            </div>
+            <h3 className="mt-4 text-lg font-bold text-white">
+              No Unity WebGL Games in Catalog
+            </h3>
+            <p className="mx-auto mt-2 max-w-lg text-xs leading-relaxed text-slate-300">
+              There are currently no games registered on this platform. You can upload a compiled WebGL build in the Admin CMS, or use the Unity Editor command <code className="text-indigo-300 font-mono">TailoredPlay &gt; Build &amp; Deploy Direct to Local Web</code>.
+            </p>
+            <div className="mt-5 flex flex-wrap justify-center gap-3">
+              <Link
+                href="/admin"
+                className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-indigo-600/20 hover:bg-indigo-500 transition"
               >
-                <div className="relative h-36 w-full overflow-hidden bg-slate-950">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={game.thumbnail_url}
-                    alt={game.title}
-                    className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                  />
-                  <div className="absolute left-2.5 top-2.5 flex gap-1.5">
-                    <span className="rounded-md bg-slate-950/85 px-2 py-0.5 text-[10px] font-bold text-indigo-300 backdrop-blur-sm">
-                      {game.sync_type === "multiplayer_ngo"
-                        ? "Multiplayer NGO"
-                        : "Synced Solo"}
-                    </span>
-                    {game.ads_mode === "force_off" && (
-                      <span className="rounded-md bg-emerald-950/90 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
-                        Ad-Free Game
+                <Plus className="h-4 w-4" />
+                <span>Upload First Game in Admin CMS</span>
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {(matchingGames.length > 0 ? matchingGames : games).map((game) => {
+              const isMatch =
+                game.min_players <= targetPlayers &&
+                targetPlayers <= game.max_players &&
+                game.ideal_duration_mins <= targetDurationMins;
+
+              return (
+                <div
+                  key={game.id}
+                  className={`group flex flex-col overflow-hidden rounded-2xl border bg-slate-900/80 transition ${
+                    isMatch
+                      ? "border-slate-800 hover:border-indigo-500/50"
+                      : "border-slate-900 opacity-60"
+                  }`}
+                >
+                  <div className="relative h-36 w-full overflow-hidden bg-slate-950">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={game.thumbnail_url}
+                      alt={game.title}
+                      className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                    />
+                    <div className="absolute left-2.5 top-2.5 flex gap-1.5">
+                      <span className="rounded-md bg-slate-950/85 px-2 py-0.5 text-[10px] font-bold text-indigo-300 backdrop-blur-sm">
+                        {game.sync_type === "multiplayer_ngo"
+                          ? "Multiplayer NGO"
+                          : "Synced Solo"}
                       </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex flex-1 flex-col justify-between p-4">
-                  <div>
-                    <h3 className="text-sm font-bold text-white">
-                      {game.title}
-                    </h3>
-                    <p className="mt-1 line-clamp-2 text-xs text-slate-400">
-                      {game.description}
-                    </p>
+                      {game.ads_mode === "force_off" && (
+                        <span className="rounded-md bg-emerald-950/90 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                          Ad-Free Game
+                        </span>
+                      )}
+                    </div>
                   </div>
 
-                  <div className="mt-4 flex items-center justify-between border-t border-slate-800/80 pt-3 text-[11px] text-slate-400">
-                    <span className="inline-flex items-center gap-1">
-                      <Users className="h-3.5 w-3.5 text-indigo-400" />
-                      {game.min_players}–{game.max_players}p
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <Clock className="h-3.5 w-3.5 text-indigo-400" />~
-                      {game.ideal_duration_mins}m
-                    </span>
+                  <div className="flex flex-1 flex-col justify-between p-4">
+                    <div>
+                      <h3 className="text-sm font-bold text-white">
+                        {game.title}
+                      </h3>
+                      <p className="mt-1 line-clamp-2 text-xs text-slate-400">
+                        {game.description}
+                      </p>
+                    </div>
+
+                    <div className="mt-4 flex items-center justify-between border-t border-slate-800/80 pt-3 text-[11px] text-slate-400">
+                      <span className="inline-flex items-center gap-1">
+                        <Users className="h-3.5 w-3.5 text-indigo-400" />
+                        {game.min_players}–{game.max_players}p
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="h-3.5 w-3.5 text-indigo-400" />~
+                        {game.ideal_duration_mins}m
+                      </span>
+                    </div>
                   </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {profile && (

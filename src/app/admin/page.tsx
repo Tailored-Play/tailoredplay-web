@@ -85,21 +85,42 @@ function classifyUnityZipEntry(entryName: string): {
       contentEncoding: "br",
     };
   }
+  if (lower.endsWith(".framework.js.gz")) {
+    return {
+      targetFileName: "Build.framework.js.gz",
+      contentType: "application/javascript",
+      contentEncoding: "gzip",
+    };
+  }
+  if (lower.endsWith(".wasm.gz")) {
+    return {
+      targetFileName: "Build.wasm.gz",
+      contentType: "application/wasm",
+      contentEncoding: "gzip",
+    };
+  }
+  if (lower.endsWith(".data.gz")) {
+    return {
+      targetFileName: "Build.data.gz",
+      contentType: "application/octet-stream",
+      contentEncoding: "gzip",
+    };
+  }
   if (lower.endsWith(".framework.js")) {
     return {
-      targetFileName: "Build.framework.js.br",
+      targetFileName: "Build.framework.js",
       contentType: "application/javascript",
     };
   }
   if (lower.endsWith(".wasm")) {
     return {
-      targetFileName: "Build.wasm.br",
+      targetFileName: "Build.wasm",
       contentType: "application/wasm",
     };
   }
   if (lower.endsWith(".data")) {
     return {
-      targetFileName: "Build.data.br",
+      targetFileName: "Build.data",
       contentType: "application/octet-stream",
     };
   }
@@ -683,7 +704,20 @@ export default function AdminDashboardPage() {
 
           {/* Right 7 Cols: Existing Games Catalog Table */}
           <div className="space-y-3 lg:col-span-7">
-            {games.map((game) => (
+            {games.length === 0 ? (
+              <div className="rounded-3xl border border-slate-800 bg-slate-900/60 p-8 text-center">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-500/10 text-indigo-400">
+                  <Gamepad2 className="h-6 w-6" />
+                </div>
+                <h3 className="mt-3 text-sm font-bold text-white">
+                  No Games in Catalog Yet
+                </h3>
+                <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-slate-400">
+                  Fill out the form on the left to register your game and upload its WebGL .zip archive, or build from Unity using the Editor menu.
+                </p>
+              </div>
+            ) : (
+              games.map((game) => (
               <div
                 key={game.id}
                 className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/80 p-4"
@@ -762,7 +796,7 @@ export default function AdminDashboardPage() {
                   </button>
                 </div>
               </div>
-            ))}
+            )))}
           </div>
         </div>
       )}

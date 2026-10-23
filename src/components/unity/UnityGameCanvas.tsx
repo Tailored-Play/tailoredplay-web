@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Unity, useUnityContext } from "react-unity-webgl";
+import JSZip from "jszip";
 import {
   Game,
   MonetizationSettings,
@@ -18,16 +19,25 @@ import {
 } from "@/lib/store/platform-store";
 import {
   Activity,
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Cpu,
+  FileArchive,
   Keyboard,
   LogOut,
   Megaphone,
   Play,
   Radio,
+  RefreshCw,
   Send,
   ShieldAlert,
+  Sliders,
   Sparkles,
+  Trash2,
   Trophy,
+  Upload,
   Volume2,
   Wifi,
 } from "lucide-react";
@@ -109,9 +119,85 @@ function useHostAntiThrottle(enabled: boolean) {
   return isActive;
 }
 
+function classifyUnityZipEntry(entryName: string): {
+  targetFileName: string;
+  contentType: string;
+  contentEncoding?: string;
+} | null {
+  const lower = entryName.toLowerCase();
+  if (lower.endsWith(".loader.js")) {
+    return {
+      targetFileName: "Build.loader.js",
+      contentType: "application/javascript",
+    };
+  }
+  if (lower.endsWith(".framework.js.br")) {
+    return {
+      targetFileName: "Build.framework.js.br",
+      contentType: "application/javascript",
+      contentEncoding: "br",
+    };
+  }
+  if (lower.endsWith(".wasm.br")) {
+    return {
+      targetFileName: "Build.wasm.br",
+      contentType: "application/wasm",
+      contentEncoding: "br",
+    };
+  }
+  if (lower.endsWith(".data.br")) {
+    return {
+      targetFileName: "Build.data.br",
+      contentType: "application/octet-stream",
+      contentEncoding: "br",
+    };
+  }
+  if (lower.endsWith(".framework.js.gz")) {
+    return {
+      targetFileName: "Build.framework.js.gz",
+      contentType: "application/javascript",
+      contentEncoding: "gzip",
+    };
+  }
+  if (lower.endsWith(".wasm.gz")) {
+    return {
+      targetFileName: "Build.wasm.gz",
+      contentType: "application/wasm",
+      contentEncoding: "gzip",
+    };
+  }
+  if (lower.endsWith(".data.gz")) {
+    return {
+      targetFileName: "Build.data.gz",
+      contentType: "application/octet-stream",
+      contentEncoding: "gzip",
+    };
+  }
+  if (lower.endsWith(".framework.js")) {
+    return {
+      targetFileName: "Build.framework.js",
+      contentType: "application/javascript",
+    };
+  }
+  if (lower.endsWith(".wasm")) {
+    return {
+      targetFileName: "Build.wasm",
+      contentType: "application/wasm",
+    };
+  }
+  if (lower.endsWith(".data")) {
+    return {
+      targetFileName: "Build.data",
+      contentType: "application/octet-stream",
+    };
+  }
+  return null;
+}
+
 interface RealUnityBinaryMountProps {
   baseUrl: string;
   prefix: string;
+  compressionType: "br" | "gz" | "none";
   onSendMessageReady: (
     sendFn: (go: string, method: string, param?: string) => void,
     unloadFn: () => Promise<void>
@@ -119,21 +205,25 @@ interface RealUnityBinaryMountProps {
 }
 
 /**
- * Inner component that mounts `useUnityContext` from `react-unity-webgl` only when
- * a real compiled WebGL build exists at `baseUrl`.
+ * Inner component that mounts `useUnityContext` from `react-unity-webgl`
+ * adapting cleanly to Brotli (.br), Gzip (.gz), or uncompressed WebGL builds.
  */
 function RealUnityBinaryMount({
   baseUrl,
   prefix,
+  compressionType,
   onSendMessageReady,
 }: RealUnityBinaryMountProps) {
   const cleanBase = baseUrl.replace(/\/$/, "");
+  const suffix =
+    compressionType === "br" ? ".br" : compressionType === "gz" ? ".gz" : "";
+
   const { unityProvider, sendMessage, isLoaded, loadingProgression, unload } =
     useUnityContext({
       loaderUrl: `${cleanBase}/${prefix}.loader.js`,
-      dataUrl: `${cleanBase}/${prefix}.data.br`,
-      frameworkUrl: `${cleanBase}/${prefix}.framework.js.br`,
-      codeUrl: `${cleanBase}/${prefix}.wasm.br`,
+      dataUrl: `${cleanBase}/${prefix}.data${suffix}`,
+      frameworkUrl: `${cleanBase}/${prefix}.framework.js${suffix}`,
+      codeUrl: `${cleanBase}/${prefix}.wasm${suffix}`,
     });
 
   useEffect(() => {
@@ -157,11 +247,10 @@ function RealUnityBinaryMount({
         <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-slate-950 p-6 text-center">
           <div className="mb-3 h-10 w-10 animate-spin rounded-full border-4 border-indigo-500 border-t-transparent" />
           <p className="text-sm font-bold text-white">
-            Loading Unity WebGL Runtime ({Math.round(loadingProgression * 100)}
-            %)
+            Loading Unity WebGL Runtime ({Math.round(loadingProgression * 100)}%)
           </p>
           <p className="mt-1 text-xs text-slate-400">
-            Streaming Brotli-compressed `.wasm.br` & `.data.br` assets...
+            Streaming {compressionType === "none" ? "uncompressed" : `${compressionType.toUpperCase()}-compressed`} WebGL assets...
           </p>
         </div>
       )}
@@ -190,6 +279,9 @@ interface UnityGameCanvasProps {
   onNotifyGameEnded: () => Promise<void>;
   onReturnToLobby: () => Promise<void>;
   onOpenHostUpgrade: () => void;
+  onToggleAdFree?: () => Promise<void>;
+  onToggleRewardedAdFree?: () => Promise<void>;
+  onUpdateAdCooldown?: (seconds: number) => Promise<void>;
 }
 
 export function UnityGameCanvas({
@@ -205,11 +297,15 @@ export function UnityGameCanvas({
   onNotifyGameEnded,
   onReturnToLobby,
   onOpenHostUpgrade,
+  onToggleAdFree,
+  onToggleRewardedAdFree,
+  onUpdateAdCooldown,
 }: UnityGameCanvasProps) {
   const isHost = party.host_id === currentUser.id;
   const antiThrottleActive = useHostAntiThrottle(isHost);
 
   const [hasRealBinary, setHasRealBinary] = useState<boolean | null>(null);
+  const [compressionType, setCompressionType] = useState<"br" | "gz" | "none">("br");
   const [keyboardCaptured, setKeyboardCaptured] = useState(true);
   const [adBreakState, setAdBreakState] = useState<{
     isOpen: boolean;
@@ -222,9 +318,15 @@ export function UnityGameCanvas({
   });
   const lastCommercialAdTimestampRef = useRef<number>(0);
 
+  // Inspector & Dev Controls State
+  const [showConsole, setShowConsole] = useState(true);
+  const [hotZipStatus, setHotZipStatus] = useState<string | null>(null);
+  const [isUploadingHotZip, setIsUploadingHotZip] = useState(false);
+  const hotZipInputRef = useRef<HTMLInputElement | null>(null);
+
   // Bridge Simulator State & Console Logs
   const [bridgeLogs, setBridgeLogs] = useState<
-    Array<{ id: string; direction: "WEB->UNITY" | "UNITY->WEB"; text: string }>
+    Array<{ id: string; timestamp: string; direction: "WEB->UNITY" | "UNITY->WEB"; text: string }>
   >([]);
   const [simScore, setSimScore] = useState<number>(
     Math.floor(450 + Math.random() * 500)
@@ -247,19 +349,22 @@ export function UnityGameCanvas({
 
   const appendLog = useCallback(
     (direction: "WEB->UNITY" | "UNITY->WEB", text: string) => {
+      const now = new Date();
+      const timeStr = `${now.toTimeString().split(" ")[0]}.${String(now.getMilliseconds()).padStart(3, "0")}`;
       setBridgeLogs((prev) => [
         {
           id: `${Date.now()}-${Math.random()}`,
+          timestamp: timeStr,
           direction,
           text,
         },
-        ...prev.slice(0, 29),
+        ...prev.slice(0, 39),
       ]);
     },
     []
   );
 
-  // Unified sendMessage dispatcher (calls real react-unity-webgl + updates simulator inspector)
+  // Unified sendMessage dispatcher
   const dispatchToUnity = useCallback(
     (gameObject: string, methodName: string, parameter?: string) => {
       appendLog(
@@ -288,7 +393,7 @@ export function UnityGameCanvas({
     [appendLog]
   );
 
-  // Build the InitializeSession payload matching Section 4C contract
+  // Build the InitializeSession payload
   const buildSessionPayload = useCallback((): TailoredInitializeSessionPayload => {
     return {
       partyId: party.id,
@@ -314,9 +419,18 @@ export function UnityGameCanvas({
         isHost: m.role === "host",
       })),
     };
-  }, [party, game.sync_type, isAdFree, isRewardedAdFree, monetization.midgame_ad_cooldown_seconds, currentUser, isHost, members]);
+  }, [
+    party,
+    game.sync_type,
+    isAdFree,
+    isRewardedAdFree,
+    monetization.midgame_ad_cooldown_seconds,
+    currentUser,
+    isHost,
+    members,
+  ]);
 
-  // Sync ad status updates live to Unity (e.g. if Host buys an Ad-Free pass during game)
+  // Sync ad status updates live to Unity
   useEffect(() => {
     dispatchToUnity(
       "TailoredManager",
@@ -329,28 +443,114 @@ export function UnityGameCanvas({
     );
   }, [isAdFree, isRewardedAdFree, monetization.midgame_ad_cooldown_seconds, dispatchToUnity]);
 
-  // Check if a real Unity WebGL build exists at game.r2_base_url
-  useEffect(() => {
-    let cancelled = false;
+  // Probe whether real Unity WebGL build exists and detect compression format
+  const probeBinary = useCallback(async () => {
     const cleanBase = game.r2_base_url.replace(/\/$/, "");
-    const loaderUrl = `${cleanBase}/${game.build_file_prefix || "Build"}.loader.js`;
+    const prefix = game.build_file_prefix || "Build";
+    const loaderUrl = `${cleanBase}/${prefix}.loader.js`;
 
-    fetch(loaderUrl, { method: "HEAD" })
-      .then((res) => {
-        if (!cancelled) {
-          setHasRealBinary(res.ok);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setHasRealBinary(false);
-        }
-      });
+    try {
+      const loaderRes = await fetch(loaderUrl, { method: "HEAD" });
+      if (!loaderRes.ok) {
+        setHasRealBinary(false);
+        return;
+      }
 
-    return () => {
-      cancelled = true;
-    };
+      // Check compression format: Brotli -> Gzip -> None
+      let comp: "br" | "gz" | "none" = "none";
+      try {
+        const brRes = await fetch(`${cleanBase}/${prefix}.wasm.br`, { method: "HEAD" });
+        if (brRes.ok) {
+          comp = "br";
+        } else {
+          const gzRes = await fetch(`${cleanBase}/${prefix}.wasm.gz`, { method: "HEAD" });
+          if (gzRes.ok) {
+            comp = "gz";
+          } else {
+            comp = "none";
+          }
+        }
+      } catch {
+        comp = "none";
+      }
+
+      setCompressionType(comp);
+      setHasRealBinary(true);
+    } catch {
+      setHasRealBinary(false);
+    }
   }, [game.r2_base_url, game.build_file_prefix]);
+
+  useEffect(() => {
+    probeBinary();
+  }, [probeBinary]);
+
+  // Client-side Hot .zip Drop & Extractor
+  const handleHotZipUpload = async (file: File) => {
+    if (!file) return;
+    setIsUploadingHotZip(true);
+    setHotZipStatus("Inspecting .zip archive in browser...");
+
+    try {
+      const zip = await JSZip.loadAsync(file);
+      const entries = Object.values(zip.files).filter((f) => !f.dir);
+      const discovered: Array<{
+        targetFileName: string;
+        contentType: string;
+        blob: Blob;
+      }> = [];
+
+      for (const entry of entries) {
+        const classification = classifyUnityZipEntry(entry.name);
+        if (classification) {
+          const blob = await entry.async("blob");
+          discovered.push({
+            targetFileName: classification.targetFileName,
+            contentType: classification.contentType,
+            blob,
+          });
+        }
+      }
+
+      if (discovered.length === 0) {
+        setHotZipStatus("No Unity WebGL artifacts found in .zip (.loader.js, .wasm, etc.)");
+        setIsUploadingHotZip(false);
+        return;
+      }
+
+      for (let i = 0; i < discovered.length; i++) {
+        const item = discovered[i];
+        setHotZipStatus(`Uploading ${item.targetFileName} (${i + 1}/${discovered.length})...`);
+
+        const formData = new FormData();
+        formData.append("slug", game.slug);
+        formData.append("fileName", item.targetFileName);
+        formData.append(
+          "file",
+          new File([item.blob], item.targetFileName, {
+            type: item.contentType,
+          })
+        );
+
+        const res = await fetch("/api/admin/local-upload", {
+          method: "POST",
+          body: formData,
+        });
+        if (!res.ok) {
+          throw new Error(`Failed uploading ${item.targetFileName}`);
+        }
+      }
+
+      setHotZipStatus(`Build hot-deployed to /builds/${game.slug}! Reloading canvas...`);
+      await probeBinary();
+      setTimeout(() => setHotZipStatus(null), 3500);
+    } catch (err) {
+      console.error("[UnityGameCanvas] Hot .zip upload failed:", err);
+      setHotZipStatus("Hot .zip deploy failed. Check console.");
+    } finally {
+      setIsUploadingHotZip(false);
+    }
+  };
 
   // Listen for window 'TailoredUnityEvent' dispatched by TailoredWebBridge.jslib (or Simulator)
   useEffect(() => {
@@ -406,7 +606,6 @@ export function UnityGameCanvas({
             lastCommercialAdTimestampRef.current = now;
             setAdBreakState({ isOpen: true, placement, adKind: "commercial" });
 
-            // Synchronize across whole party if Host
             if (isHost) {
               notifyBroadcast({
                 type: "PARTY_AD_BREAK_TRIGGERED",
@@ -460,7 +659,11 @@ export function UnityGameCanvas({
     currentUser.username,
     dispatchToUnity,
     isAdFree,
+    isRewardedAdFree,
+    isHost,
     monetization.enable_midgame_ads,
+    monetization.enable_rewarded_ads,
+    monetization.midgame_ad_cooldown_seconds,
     onNotifyGameEnded,
     onPublishRelayCode,
     onSubmitScore,
@@ -493,7 +696,7 @@ export function UnityGameCanvas({
       }
     });
     return unsub;
-  }, [party.id, dispatchToUnity]);
+  }, [party.id, isHost, isAdFree, monetization.enable_midgame_ads, dispatchToUnity]);
 
   // Auto-emit OnUnityReady when in simulator mode
   useEffect(() => {
@@ -509,7 +712,7 @@ export function UnityGameCanvas({
     }
   }, [hasRealBinary]);
 
-  // Critical WebGL Safeguard #1: Global HTML Input / Textarea Keyboard Capture Guard
+  // Critical WebGL Safeguard #1: Keyboard Capture Guard
   useEffect(() => {
     const handleFocusIn = (e: FocusEvent) => {
       const target = e.target as HTMLElement | null;
@@ -547,7 +750,7 @@ export function UnityGameCanvas({
     };
   }, [dispatchToUnity]);
 
-  // Critical WebGL Safeguard #3: Clean Memory Unloading (`await unload()`)
+  // Critical WebGL Safeguard #3: Clean Memory Unloading
   const handleSafeExitOrEnd = async (action: "lobby" | "end_game") => {
     setIsUnloading(true);
     try {
@@ -594,7 +797,6 @@ export function UnityGameCanvas({
     );
   }, [adBreakState.placement, dispatchToUnity]);
 
-  // Helper to simulate `.jslib` outbound events from the interactive test harness
   const emitSimulatedUnityEvent = (
     type: TailoredUnityEventDetail["type"],
     payload: TailoredUnityEventDetail["payload"] = {}
@@ -608,7 +810,7 @@ export function UnityGameCanvas({
 
   return (
     <div className="flex flex-col gap-3">
-      {/* Top Safeguards & Status Telemetry Bar */}
+      {/* Top Status & Safeguards Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-800 bg-slate-900/90 px-4 py-2.5 text-xs">
         <div className="flex flex-wrap items-center gap-3">
           <span className="font-bold text-white">{game.title}</span>
@@ -616,6 +818,21 @@ export function UnityGameCanvas({
             {game.sync_type === "multiplayer_ngo"
               ? "Unity NGO + Relay"
               : "Synced Single-Player"}
+          </span>
+
+          <span
+            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold ${
+              hasRealBinary
+                ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                : "bg-amber-500/15 text-amber-300 border border-amber-500/30"
+            }`}
+          >
+            <Cpu className="h-3 w-3" />
+            <span>
+              {hasRealBinary
+                ? `Real WebGL (${compressionType.toUpperCase()})`
+                : "Bridge Simulator"}
+            </span>
           </span>
 
           <span
@@ -628,7 +845,7 @@ export function UnityGameCanvas({
           >
             <Keyboard className="h-3 w-3" />
             <span>
-              Unity Keys: {keyboardCaptured ? "Captured" : "Released for Chat"}
+              Keys: {keyboardCaptured ? "Captured" : "Released for Chat"}
             </span>
           </span>
 
@@ -665,7 +882,7 @@ export function UnityGameCanvas({
                 className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-500 disabled:opacity-50"
               >
                 <Trophy className="h-3.5 w-3.5" />
-                <span>Finish Match & Show Podium</span>
+                <span>Show Podium</span>
               </button>
               <button
                 type="button"
@@ -674,7 +891,7 @@ export function UnityGameCanvas({
                 className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:text-white disabled:opacity-50"
               >
                 <LogOut className="h-3.5 w-3.5" />
-                <span>{isUnloading ? "Unloading WASM..." : "Switch Game"}</span>
+                <span>{isUnloading ? "Unloading..." : "Switch Game"}</span>
               </button>
             </>
           )}
@@ -683,7 +900,6 @@ export function UnityGameCanvas({
 
       {/* Main 16:9 Unity WebGL Canvas Container + Ad Overlay */}
       <div className="relative aspect-video w-full overflow-hidden rounded-3xl border border-slate-800 bg-slate-950 shadow-2xl">
-        {/* Ad Overlay Controller wrapping the Unity Canvas */}
         <AdOverlayController
           isOpen={adBreakState.isOpen}
           placement={adBreakState.placement}
@@ -700,244 +916,463 @@ export function UnityGameCanvas({
           <RealUnityBinaryMount
             baseUrl={game.r2_base_url}
             prefix={game.build_file_prefix || "Build"}
+            compressionType={compressionType}
             onSendMessageReady={(sendFn, unloadFn) => {
               sendMessageRef.current = sendFn;
               unloadRef.current = unloadFn;
             }}
           />
         ) : (
-          /* Interactive TailoredSDK WebGL Bridge Simulator for immediate testing */
-          <div className="flex h-full w-full flex-col justify-between bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950/50 p-5 overflow-y-auto">
-            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-800/80 pb-3">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-500/20 px-2.5 py-0.5 text-[11px] font-bold text-indigo-300">
-                    <Cpu className="h-3.5 w-3.5" />
-                    TailoredSDK Interactive WebGL Bridge Runtime
-                  </span>
-                  <span className="text-[11px] text-slate-400">
-                    Round #{party.current_round || 1}
-                  </span>
+          /* High-End Interactive Standby & Warning Screen when no compiled WebGL binary is present */
+          <div className="relative flex h-full w-full flex-col justify-between bg-gradient-to-br from-slate-950 via-slate-900 to-amber-950/20 p-6 overflow-y-auto">
+            {/* Top Warning Banner */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 backdrop-blur-md shadow-lg shadow-amber-500/5">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-500/40 bg-amber-500/20 text-amber-400">
+                  <AlertTriangle className="h-5 w-5" />
                 </div>
-                <h3 className="mt-1.5 text-base font-bold text-white">
-                  {game.title} — Live Bridge & Session Inspector
-                </h3>
-                <p className="text-xs text-slate-400">
-                  No compiled `.wasm.br` found at{" "}
-                  <code className="text-slate-300">{game.r2_base_url}</code> yet
-                  — running interactive `.jslib` bridge harness so you can test
-                  all Web ↔ Unity events right now!
-                </p>
-              </div>
-
-              {receivedSession && (
-                <div className="rounded-xl border border-slate-800 bg-slate-950/90 px-3 py-2 text-[11px]">
-                  <div className="font-semibold text-emerald-400">
-                    ✓ InitializeSession Received
-                  </div>
-                  <div className="text-slate-400">
-                    User:{" "}
-                    <strong className="text-white">
-                      {receivedSession.currentUser.username}
-                    </strong>{" "}
-                    ({receivedSession.currentUser.isHost ? "Host" : "Guest"})
-                  </div>
-                  <div className="text-slate-400">
-                    Party Roster:{" "}
-                    <strong className="text-white">
-                      {receivedSession.partyMembers.length} players
-                    </strong>{" "}
-                    • AdFree:{" "}
-                    <strong className="text-amber-300">
-                      {String(receivedSession.isAdFree)}
-                    </strong>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Interactive Controls Emulating Unity C# TailoredSDK Calls */}
-            <div className="my-3 grid gap-3 md:grid-cols-2">
-              {/* Left Column: Score & Ad Break Triggers */}
-              <div className="space-y-3 rounded-2xl border border-slate-800/90 bg-slate-950/75 p-4">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-indigo-300">
-                  1. Gameplay, Scoring & Commercial Breaks
-                </h4>
-
-                <div className="flex items-center gap-2">
-                  <div className="flex-1">
-                    <label className="block text-[10px] font-semibold uppercase text-slate-400">
-                      Your Score Value
-                    </label>
-                    <input
-                      type="number"
-                      value={simScore}
-                      onChange={(e) => setSimScore(Number(e.target.value))}
-                      className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      emitSimulatedUnityEvent("SubmitScore", {
-                        score: simScore,
-                        metadata: { round: party.current_round || 1 },
-                      })
-                    }
-                    className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-500"
-                  >
-                    <Trophy className="h-3.5 w-3.5" />
-                    <span>SubmitScore({simScore})</span>
-                  </button>
-                </div>
-
-                <div className="flex flex-wrap gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      emitSimulatedUnityEvent("RequestCommercialBreak", {
-                        placement: "midgame_level_complete",
-                      })
-                    }
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs font-bold text-amber-300 hover:bg-amber-500/25"
-                  >
-                    <Megaphone className="h-3.5 w-3.5" />
-                    <span>RequestCommercialBreak()</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      emitSimulatedUnityEvent("RequestRewardedAd", {
-                        placement: "bonus_hint_revealed",
-                      })
-                    }
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-500/25"
-                  >
-                    <Sparkles className="h-3.5 w-3.5" />
-                    <span>RequestRewardedAd()</span>
-                  </button>
-
-                  {isHost && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        emitSimulatedUnityEvent("NotifyGameEnded", {
-                          summaryJson: '{"winner":"party"}',
-                        })
-                      }
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-500/40 bg-indigo-500/20 px-3 py-2 text-xs font-bold text-indigo-200 hover:bg-indigo-500/30"
-                    >
-                      <Play className="h-3.5 w-3.5" />
-                      <span>NotifyGameEnded()</span>
-                    </button>
-                  )}
+                <div>
+                  <h4 className="text-xs font-bold text-amber-200 uppercase tracking-wider">
+                    No Unity WebGL Binary Loaded for &ldquo;{game.title}&rdquo;
+                  </h4>
+                  <p className="text-[11px] text-slate-300">
+                    Target build path <code className="font-mono text-amber-300">{game.r2_base_url}</code> does not have compiled WebGL files (<code className="font-mono text-slate-200">{game.build_file_prefix || "Build"}.loader.js</code>).
+                  </p>
                 </div>
               </div>
 
-              {/* Right Column: Networking (NGO Relay Join Code & Realtime Broadcast) */}
-              <div className="space-y-3 rounded-2xl border border-slate-800/90 bg-slate-950/75 p-4">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-cyan-300">
-                  2. Multiplayer Relay & Realtime Broadcast
-                </h4>
-
-                {isHost ? (
-                  <div className="flex items-center gap-2">
-                    <div className="flex-1">
-                      <label className="block text-[10px] font-semibold uppercase text-slate-400">
-                        Unity Relay Join Code (Host NGO)
-                      </label>
-                      <input
-                        type="text"
-                        value={simRelayCode}
-                        onChange={(e) => setSimRelayCode(e.target.value)}
-                        className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-white"
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        emitSimulatedUnityEvent("PublishRelayCode", {
-                          joinCode: simRelayCode,
-                        })
-                      }
-                      className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-cyan-600 px-3 py-2 text-xs font-bold text-white hover:bg-cyan-500"
-                    >
-                      <Radio className="h-3.5 w-3.5" />
-                      <span>PublishRelayCode()</span>
-                    </button>
-                  </div>
-                ) : (
-                  <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-2.5 text-xs text-slate-300">
-                    Guest Auto-Join Relay Code:{" "}
-                    <strong className="font-mono text-cyan-300">
-                      {party.network_room_code || "Waiting for Host..."}
-                    </strong>
-                  </div>
-                )}
-
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    value={simCustomEventText}
-                    onChange={(e) => setSimCustomEventText(e.target.value)}
-                    className="flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-white"
-                  />
-                  <button
-                    type="button"
-                    onClick={() =>
-                      emitSimulatedUnityEvent("BroadcastPartyEvent", {
-                        eventName: "PLAYER_ACTION",
-                        data: simCustomEventText,
-                      })
-                    }
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700"
-                  >
-                    <Send className="h-3.5 w-3.5" />
-                    <span>Broadcast Event</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* Live Two-Way Bridge Console */}
-            <div className="rounded-2xl border border-slate-800 bg-slate-950/90 p-3">
-              <div className="mb-1.5 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                <span>Live TailoredWebBridge Event Log</span>
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => emitSimulatedUnityEvent("OnUnityReady")}
-                  className="text-indigo-400 hover:underline"
+                  onClick={probeBinary}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-bold text-amber-300 hover:bg-amber-500/25 transition"
                 >
-                  Re-send OnUnityReady()
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  <span>Re-check Binary</span>
                 </button>
               </div>
-              <div className="max-h-24 space-y-1 overflow-y-auto font-mono text-[11px]">
-                {bridgeLogs.length === 0 ? (
-                  <p className="text-slate-600">
-                    Waiting for bridge activity...
-                  </p>
-                ) : (
-                  bridgeLogs.map((log) => (
-                    <div key={log.id} className="flex items-start gap-2">
-                      <span
-                        className={`shrink-0 rounded px-1 py-0.2 text-[9px] font-bold ${
-                          log.direction === "WEB->UNITY"
-                            ? "bg-indigo-500/20 text-indigo-300"
-                            : "bg-emerald-500/20 text-emerald-300"
-                        }`}
-                      >
-                        {log.direction}
-                      </span>
-                      <span className="truncate text-slate-300">{log.text}</span>
-                    </div>
-                  ))
-                )}
+            </div>
+
+            {/* Center: Modern Drag & Drop Zone + Quick Unity Instructions */}
+            <div className="my-auto py-3 grid gap-4 md:grid-cols-2 max-w-4xl mx-auto w-full">
+              {/* Option 1: Drop .zip directly */}
+              <div
+                onClick={() => hotZipInputRef.current?.click()}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const file = e.dataTransfer.files?.[0];
+                  if (file && file.name.endsWith(".zip")) {
+                    handleHotZipUpload(file);
+                  }
+                }}
+                className="group cursor-pointer flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-indigo-500/40 bg-indigo-950/20 p-5 text-center transition hover:border-indigo-400 hover:bg-indigo-950/30 shadow-lg"
+              >
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-500/20 text-indigo-400 transition group-hover:scale-110">
+                  <FileArchive className="h-6 w-6" />
+                </div>
+                <h5 className="mt-3 text-sm font-bold text-white">
+                  Drop Unity WebGL <span className="text-indigo-400">.zip</span> Here
+                </h5>
+                <p className="mt-1 text-xs text-slate-400 max-w-xs">
+                  Click or drag your exported WebGL archive to hot-deploy immediately into <code className="text-slate-300">{game.r2_base_url}</code>.
+                </p>
+                <span className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-md shadow-indigo-600/25 group-hover:bg-indigo-500">
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>Select .zip Archive</span>
+                </span>
               </div>
+
+              {/* Option 2: 1-Click Unity Editor Export */}
+              <div className="flex flex-col justify-between rounded-2xl border border-slate-800 bg-slate-900/80 p-5 shadow-lg">
+                <div>
+                  <div className="inline-flex items-center gap-1.5 rounded-full bg-slate-800 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-300">
+                    <Cpu className="h-3.5 w-3.5 text-indigo-400" />
+                    <span>Unity 6.6 Editor Exporter</span>
+                  </div>
+                  <h5 className="mt-2 text-sm font-bold text-white">
+                    1-Click Direct Local Build
+                  </h5>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-400">
+                    In your Unity project menu, run:
+                  </p>
+                  <div className="mt-2 rounded-xl border border-slate-800 bg-slate-950 p-2.5 font-mono text-[11px] text-indigo-300 break-all">
+                    TailoredPlay &gt; Build &amp; Deploy Direct to Local Web (Fast Uncompressed)
+                  </div>
+                  <p className="mt-2 text-[11px] text-slate-400">
+                    Outputs directly into <code className="text-slate-300">public{game.r2_base_url}</code>. Once the build finishes, click &ldquo;Re-check Binary&rdquo; above!
+                  </p>
+                </div>
+
+                <div className="mt-3 pt-3 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-500">
+                  <span>Compression formats:</span>
+                  <span className="font-semibold text-emerald-400">Uncompressed, .br, .gz</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom Status / Simulator Note */}
+            <div className="rounded-xl border border-slate-800 bg-slate-950/70 px-4 py-2 text-center text-xs text-slate-400">
+              ⚡ Bridge Simulator is active: you can test party scoring, commercial breaks, rewarded ads, and relay networking in the toolbar below even before compiling the game.
             </div>
           </div>
         )}
       </div>
+
+      {/* Hidden file input for Hot .zip upload */}
+      <input
+        type="file"
+        ref={hotZipInputRef}
+        accept=".zip"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) handleHotZipUpload(file);
+        }}
+        className="hidden"
+      />
+
+      {/* =====================================================================
+          DEV DEBUG TOOLBAR (Always Available)
+         ===================================================================== */}
+      <div className="rounded-2xl border border-slate-800 bg-slate-900/90 p-4 shadow-xl">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
+          <div className="flex items-center gap-2">
+            <Sliders className="h-4 w-4 text-indigo-400" />
+            <span className="text-xs font-extrabold uppercase tracking-wider text-white">
+              Developer Pipeline & Ad Controls
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => hotZipInputRef.current?.click()}
+              disabled={isUploadingHotZip}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1 text-[11px] font-semibold text-indigo-300 hover:bg-indigo-500/20 disabled:opacity-50"
+            >
+              <FileArchive className="h-3.5 w-3.5" />
+              <span>{isUploadingHotZip ? "Uploading..." : "Hot .zip Upload"}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={probeBinary}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:text-white"
+              title="Re-check if Build.loader.js exists"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>Refresh Build</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowConsole((v) => !v)}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:text-white"
+            >
+              {showConsole ? (
+                <>
+                  <ChevronUp className="h-3.5 w-3.5" />
+                  <span>Hide Inspector</span>
+                </>
+              ) : (
+                <>
+                  <ChevronDown className="h-3.5 w-3.5" />
+                  <span>Show Bridge Logs ({bridgeLogs.length})</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {hotZipStatus && (
+          <div className="mt-3 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-xs text-indigo-200">
+            {hotZipStatus}
+          </div>
+        )}
+
+        {/* Ad-Free & Cooldown Controls Row */}
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {/* Ad-Free Toggle */}
+          <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950 p-2.5">
+            <div>
+              <span className="block text-[10px] font-bold uppercase text-slate-400">
+                Commercial Breaks
+              </span>
+              <span
+                className={`text-xs font-extrabold ${
+                  isAdFree ? "text-emerald-400" : "text-amber-400"
+                }`}
+              >
+                {isAdFree ? "Ad-Free (Bypassed)" : "Ads Active"}
+              </span>
+            </div>
+            {onToggleAdFree && (
+              <button
+                type="button"
+                onClick={onToggleAdFree}
+                className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+                  isAdFree
+                    ? "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                    : "bg-emerald-600 text-white hover:bg-emerald-500"
+                }`}
+              >
+                {isAdFree ? "Enable Ads" : "Disable Ads"}
+              </button>
+            )}
+          </div>
+
+          {/* Rewarded Ad-Free Toggle */}
+          <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950 p-2.5">
+            <div>
+              <span className="block text-[10px] font-bold uppercase text-slate-400">
+                VIP Rewarded Perk
+              </span>
+              <span
+                className={`text-xs font-extrabold ${
+                  isRewardedAdFree ? "text-emerald-400" : "text-slate-300"
+                }`}
+              >
+                {isRewardedAdFree ? "Instant VIP Grant" : "Show Video Overlay"}
+              </span>
+            </div>
+            {onToggleRewardedAdFree && (
+              <button
+                type="button"
+                onClick={onToggleRewardedAdFree}
+                className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+                  isRewardedAdFree
+                    ? "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                    : "bg-indigo-600 text-white hover:bg-indigo-500"
+                }`}
+              >
+                {isRewardedAdFree ? "Turn Off VIP" : "Enable VIP Grant"}
+              </button>
+            )}
+          </div>
+
+          {/* Ad Cooldown Selector */}
+          <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950 p-2.5">
+            <div>
+              <span className="block text-[10px] font-bold uppercase text-slate-400">
+                Midgame Cooldown
+              </span>
+              <span className="text-xs font-extrabold text-white">
+                {monetization.midgame_ad_cooldown_seconds ?? 120}s
+              </span>
+            </div>
+            {onUpdateAdCooldown && (
+              <div className="flex gap-1">
+                {[0, 15, 120].map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => onUpdateAdCooldown(s)}
+                    className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                      (monetization.midgame_ad_cooldown_seconds ?? 120) === s
+                        ? "bg-indigo-600 text-white"
+                        : "bg-slate-800 text-slate-400 hover:text-white"
+                    }`}
+                  >
+                    {s}s
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Quick Ad Simulators */}
+          <div className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 p-2">
+            <button
+              type="button"
+              onClick={() =>
+                emitSimulatedUnityEvent("RequestCommercialBreak", {
+                  placement: "dev_manual_break",
+                })
+              }
+              className="flex-1 rounded-lg border border-amber-500/40 bg-amber-500/15 py-1.5 text-center text-[10px] font-bold text-amber-300 hover:bg-amber-500/25"
+            >
+              Sim Break
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                emitSimulatedUnityEvent("RequestRewardedAd", {
+                  placement: "dev_manual_rewarded",
+                })
+              }
+              className="flex-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 py-1.5 text-center text-[10px] font-bold text-emerald-300 hover:bg-emerald-500/25"
+            >
+              Sim Rewarded
+            </button>
+          </div>
+        </div>
+
+        {/* Action Controls: Score, Relay Code, Broadcast */}
+        <div className="mt-3 grid gap-3 md:grid-cols-2">
+          {/* Left: Score Submission & Game End */}
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-slate-950 p-2.5">
+            <div className="flex-1 min-w-[120px]">
+              <label className="block text-[10px] font-bold uppercase text-slate-400">
+                Score Value
+              </label>
+              <input
+                type="number"
+                value={simScore}
+                onChange={(e) => setSimScore(Number(e.target.value))}
+                className="mt-0.5 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-white"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                emitSimulatedUnityEvent("SubmitScore", {
+                  score: simScore,
+                  metadata: { round: party.current_round || 1 },
+                })
+              }
+              className="mt-3.5 inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-500"
+            >
+              <Trophy className="h-3.5 w-3.5" />
+              <span>SubmitScore({simScore})</span>
+            </button>
+            {isHost && (
+              <button
+                type="button"
+                onClick={() =>
+                  emitSimulatedUnityEvent("NotifyGameEnded", {
+                    summaryJson: '{"winner":"party"}',
+                  })
+                }
+                className="mt-3.5 inline-flex items-center gap-1 rounded-lg border border-indigo-500/40 bg-indigo-500/20 px-2.5 py-1.5 text-xs font-bold text-indigo-200 hover:bg-indigo-500/30"
+              >
+                <Play className="h-3 w-3" />
+                <span>NotifyGameEnded()</span>
+              </button>
+            )}
+          </div>
+
+          {/* Right: Unity Relay & Custom Event Broadcast */}
+          <div className="flex flex-col justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950 p-2.5">
+            {isHost ? (
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={simRelayCode}
+                  onChange={(e) => setSimRelayCode(e.target.value)}
+                  placeholder="Relay Join Code"
+                  className="flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 font-mono text-xs text-white"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    emitSimulatedUnityEvent("PublishRelayCode", {
+                      joinCode: simRelayCode,
+                    })
+                  }
+                  className="inline-flex items-center gap-1 rounded-lg bg-cyan-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-cyan-500"
+                >
+                  <Radio className="h-3 w-3" />
+                  <span>Publish Relay Code</span>
+                </button>
+              </div>
+            ) : (
+              <div className="text-xs text-slate-300">
+                Relay Auto-Join Code:{" "}
+                <strong className="font-mono text-cyan-300">
+                  {party.network_room_code || "Waiting for Host..."}
+                </strong>
+              </div>
+            )}
+
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={simCustomEventText}
+                onChange={(e) => setSimCustomEventText(e.target.value)}
+                placeholder='{"action":"move"}'
+                className="flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 font-mono text-xs text-white"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  emitSimulatedUnityEvent("BroadcastPartyEvent", {
+                    eventName: "PLAYER_ACTION",
+                    data: simCustomEventText,
+                  })
+                }
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs font-semibold text-slate-200 hover:bg-slate-700"
+              >
+                <Send className="h-3 w-3" />
+                <span>Broadcast Event</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* =====================================================================
+          PERSISTENT LIVE TWO-WAY BRIDGE INSPECTOR & EVENT LOG
+         ===================================================================== */}
+      {showConsole && (
+        <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4 shadow-xl">
+          <div className="mb-2 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                Live Web ↔ Unity Bridge Event Stream ({bridgeLogs.length})
+              </span>
+              {receivedSession && (
+                <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                  ✓ Session Initialized ({receivedSession.partyMembers.length}p)
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => emitSimulatedUnityEvent("OnUnityReady")}
+                className="text-xs text-indigo-400 hover:underline"
+              >
+                Re-send OnUnityReady()
+              </button>
+              <button
+                type="button"
+                onClick={() => setBridgeLogs([])}
+                className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-300"
+              >
+                <Trash2 className="h-3 w-3" />
+                <span>Clear</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="max-h-48 space-y-1 overflow-y-auto font-mono text-[11px]">
+            {bridgeLogs.length === 0 ? (
+              <p className="text-slate-600">
+                Waiting for bridge activity... (Click &ldquo;Re-send OnUnityReady&rdquo; or start gameplay)
+              </p>
+            ) : (
+              bridgeLogs.map((log) => (
+                <div key={log.id} className="flex items-start gap-2">
+                  <span className="text-[10px] text-slate-600 shrink-0">
+                    {log.timestamp}
+                  </span>
+                  <span
+                    className={`shrink-0 rounded px-1.5 py-0.2 text-[9px] font-bold ${
+                      log.direction === "WEB->UNITY"
+                        ? "bg-indigo-500/20 text-indigo-300"
+                        : "bg-emerald-500/20 text-emerald-300"
+                    }`}
+                  >
+                    {log.direction}
+                  </span>
+                  <span className="break-all text-slate-300">{log.text}</span>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Safeguard Info Footer */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
@@ -945,9 +1380,7 @@ export function UnityGameCanvas({
           <ShieldAlert className="h-3.5 w-3.5 text-indigo-400" />
           <span>
             Safeguards Active: Automatic{" "}
-            <code className="text-slate-400">await unload()</code> on game
-            switch • HTML Input Keyboard Capture Guard • Host Tab-Throttling
-            Audio/Worker Lock
+            <code className="text-slate-400">await unload()</code> on game switch • HTML Input Keyboard Capture Guard • Host Tab-Throttling Audio/Worker Lock
           </span>
         </span>
       </div>

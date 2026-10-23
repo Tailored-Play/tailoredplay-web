@@ -15,6 +15,7 @@ import {
   sendPartyMessage,
   submitPlayerScore,
   subscribeToPlatformEvents,
+  updateMonetizationSettings,
   updatePartyState,
 } from "@/lib/store/platform-store";
 import { resolvePartyAdFreeStatus } from "@/lib/identity";
@@ -32,6 +33,7 @@ import { UnityGameCanvas } from "@/components/unity/UnityGameCanvas";
 import { WebBannerAdSlot } from "@/components/ads/AdOverlayController";
 import { HostUpgradeModal } from "@/components/ads/HostUpgradeModal";
 import {
+  AlertTriangle,
   Award,
   Check,
   Clock,
@@ -39,6 +41,7 @@ import {
   Filter,
   Gamepad2,
   Play,
+  Plus,
   RotateCcw,
   Share2,
   ShieldCheck,
@@ -274,6 +277,29 @@ export default function PartyRoomPage() {
     await loadPartyData();
   };
 
+  const handleToggleAdFree = async () => {
+    if (!party) return;
+    await updatePartyState(party.id, {
+      ad_free_override: !party.ad_free_override,
+    });
+    await loadPartyData();
+  };
+
+  const handleToggleRewardedAdFree = async () => {
+    if (!party) return;
+    await updatePartyState(party.id, {
+      rewarded_ad_free_override: !party.rewarded_ad_free_override,
+    });
+    await loadPartyData();
+  };
+
+  const handleUpdateAdCooldown = async (seconds: number) => {
+    await updateMonetizationSettings({
+      midgame_ad_cooldown_seconds: seconds,
+    });
+    await loadPartyData();
+  };
+
   const handleSendMessage = async (content: string) => {
     if (!party || !profile) return;
     await sendPartyMessage({
@@ -452,6 +478,9 @@ export default function PartyRoomPage() {
               onNotifyGameEnded={handleNotifyGameEnded}
               onReturnToLobby={handleReturnToLobby}
               onOpenHostUpgrade={() => setIsUpgradeModalOpen(true)}
+              onToggleAdFree={handleToggleAdFree}
+              onToggleRewardedAdFree={handleToggleRewardedAdFree}
+              onUpdateAdCooldown={handleUpdateAdCooldown}
             />
           ) : party.status === "leaderboard" ? (
             /* VIEW 2: DUAL LEADERBOARD & PARTY PODIUM */
@@ -702,7 +731,28 @@ export default function PartyRoomPage() {
                 </div>
               </div>
 
-              {filteredGames.length === 0 ? (
+              {games.length === 0 ? (
+                <div className="mt-6 rounded-3xl border border-amber-500/30 bg-gradient-to-br from-slate-950 via-slate-900 to-amber-950/25 p-8 text-center shadow-xl">
+                  <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-500/30 bg-amber-500/10 text-amber-400">
+                    <AlertTriangle className="h-7 w-7" />
+                  </div>
+                  <h3 className="mt-4 text-lg font-bold text-white">
+                    No Unity Games Loaded in Catalog
+                  </h3>
+                  <p className="mx-auto mt-2 max-w-lg text-xs leading-relaxed text-slate-300">
+                    There are currently no games registered on this server. To start testing, upload a Unity WebGL <code className="text-indigo-300 font-mono">.zip</code> build via the Admin CMS, or build directly from Unity using <code className="text-indigo-300 font-mono">TailoredPlay &gt; Build &amp; Deploy Direct to Local Web</code>.
+                  </p>
+                  <div className="mt-5 flex flex-wrap justify-center gap-3">
+                    <Link
+                      href="/admin"
+                      className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-indigo-600/25 hover:bg-indigo-500 transition"
+                    >
+                      <Plus className="h-4 w-4" />
+                      <span>Upload / Register Game in Admin CMS</span>
+                    </Link>
+                  </div>
+                </div>
+              ) : filteredGames.length === 0 ? (
                 <div className="mt-6 rounded-2xl border border-slate-800 bg-slate-950 p-8 text-center">
                   <p className="text-sm font-semibold text-white">
                     No games match the strict filter ({party.target_players}p /{" "}

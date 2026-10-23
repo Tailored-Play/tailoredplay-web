@@ -59,80 +59,7 @@ export const DEFAULT_MONETIZATION_SETTINGS: MonetizationSettings = {
   updated_at: new Date().toISOString(),
 };
 
-export const SEED_GAMES: Game[] = [
-  {
-    id: "game-uuid-1",
-    slug: "synergy-sprint-trivia",
-    title: "Synergy Sprint Trivia",
-    description:
-      "Fast-paced icebreaker trivia & company culture showdown. Synced single-player rounds with live party podium scoring.",
-    thumbnail_url:
-      "https://images.unsplash.com/photo-1511512578047-dfb367046420?auto=format&fit=crop&w=800&q=80",
-    min_players: 2,
-    max_players: 30,
-    ideal_duration_mins: 15,
-    sync_type: "synced_singleplayer",
-    r2_base_url: "/builds/synergy-sprint-trivia",
-    build_file_prefix: "Build",
-    ads_mode: "inherit",
-    is_published: true,
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: "game-uuid-2",
-    slug: "orbital-relay-kart",
-    title: "Orbital Relay Arena (NGO)",
-    description:
-      "Real-time multiplayer physics bumper arena powered by Unity Netcode for GameObjects & Relay auto-join.",
-    thumbnail_url:
-      "https://images.unsplash.com/photo-1550745165-9bc0b252726f?auto=format&fit=crop&w=800&q=80",
-    min_players: 2,
-    max_players: 12,
-    ideal_duration_mins: 20,
-    sync_type: "multiplayer_ngo",
-    r2_base_url: "/builds/orbital-relay-kart",
-    build_file_prefix: "Build",
-    ads_mode: "inherit",
-    is_published: true,
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: "game-uuid-3",
-    slug: "coffee-break-codebreakers",
-    title: "Coffee Break Codebreakers",
-    description:
-      "Quick 10-minute cooperative logic puzzle ideal for stand-up warmups and small breakout teams.",
-    thumbnail_url:
-      "https://images.unsplash.com/photo-1526374965328-7f61d4dc18c5?auto=format&fit=crop&w=800&q=80",
-    min_players: 1,
-    max_players: 8,
-    ideal_duration_mins: 10,
-    sync_type: "synced_singleplayer",
-    r2_base_url: "/builds/coffee-break-codebreakers",
-    build_file_prefix: "Build",
-    ads_mode: "force_off",
-    is_published: true,
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: "game-uuid-4",
-    slug: "boardroom-bluff-royale",
-    title: "Boardroom Bluff Royale",
-    description:
-      "Social deduction & pitch-deck improvisation for medium-to-large Town Hall sessions (up to 24 players).",
-    thumbnail_url:
-      "https://images.unsplash.com/photo-1542751371-adc38448a05e?auto=format&fit=crop&w=800&q=80",
-    min_players: 4,
-    max_players: 24,
-    ideal_duration_mins: 30,
-    sync_type: "multiplayer_ngo",
-    r2_base_url: "/builds/boardroom-bluff-royale",
-    build_file_prefix: "Build",
-    ads_mode: "inherit",
-    is_published: true,
-    created_at: new Date().toISOString(),
-  },
-];
+export const SEED_GAMES: Game[] = [];
 
 // =============================================================================
 // Local Storage + BroadcastChannel Helpers (Multi-Tab Local Sync)
@@ -222,8 +149,11 @@ export function subscribeToPlatformEvents(
 function ensureLocalSeed() {
   if (typeof window === "undefined") return;
   const existingGames = readLocal<Game[] | null>(STORAGE_KEYS.GAMES, null);
-  if (!existingGames || existingGames.length === 0) {
-    writeLocal(STORAGE_KEYS.GAMES, SEED_GAMES);
+  if (existingGames && existingGames.some((g) => g.id.startsWith("game-uuid-"))) {
+    const cleaned = existingGames.filter((g) => !g.id.startsWith("game-uuid-"));
+    writeLocal(STORAGE_KEYS.GAMES, cleaned);
+  } else if (!existingGames) {
+    writeLocal(STORAGE_KEYS.GAMES, []);
   }
   const existingMonetization = readLocal<MonetizationSettings | null>(
     STORAGE_KEYS.MONETIZATION,
