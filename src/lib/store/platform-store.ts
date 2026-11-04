@@ -59,7 +59,40 @@ export const DEFAULT_MONETIZATION_SETTINGS: MonetizationSettings = {
   updated_at: new Date().toISOString(),
 };
 
-export const SEED_GAMES: Game[] = [];
+export const SEED_GAMES: Game[] = [
+  {
+    id: "game-housemates",
+    slug: "housemates",
+    title: "Housemates",
+    description: "Cooperative interior design party game. Work together with secret aesthetics to furnish the dream flat without breaking house rules.",
+    thumbnail_url: "https://images.unsplash.com/photo-1586023492125-27b2c045efd7?auto=format&fit=crop&w=600&q=80",
+    min_players: 1,
+    max_players: 8,
+    ideal_duration_mins: 15,
+    sync_type: "synced_singleplayer",
+    r2_base_url: "/builds/housemates",
+    build_file_prefix: "Build",
+    ads_mode: "inherit",
+    is_published: true,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "game-sands",
+    slug: "sands",
+    title: "Sands of Time",
+    description: "Turn-based temporal deck duel around the ancient Astrolabe. Master time dilation, needle ratchets, and temporal bursts.",
+    thumbnail_url: "https://images.unsplash.com/photo-1509198397868-475647b2a1e5?auto=format&fit=crop&w=600&q=80",
+    min_players: 2,
+    max_players: 8,
+    ideal_duration_mins: 20,
+    sync_type: "synced_singleplayer",
+    r2_base_url: "/builds/sands",
+    build_file_prefix: "Build",
+    ads_mode: "inherit",
+    is_published: true,
+    created_at: new Date().toISOString(),
+  },
+];
 
 // =============================================================================
 // Local Storage + BroadcastChannel Helpers (Multi-Tab Local Sync)
