@@ -1,6 +1,7 @@
 "use client";
 
-import { Dices, ListPlus } from "lucide-react";
+import { useState } from "react";
+import { ChevronDown, Dices, ListPlus } from "lucide-react";
 import { Slider } from "@/components/games/Slider";
 import { useLang } from "@/lib/i18n";
 import {
@@ -11,7 +12,7 @@ import {
   OLDEST,
   PLAYER_STOPS,
 } from "@/lib/showcase";
-import { PlayStyle } from "@/types/database";
+import { GameTag, PlayStyle, TagCategory } from "@/types/database";
 
 const LAST_AGE = AGE_STOPS.length - 1;
 /** The closest position to a value, also for searches saved with other stops. */
@@ -23,21 +24,39 @@ const position = (stops: number[], value: number) => {
 /** Asks about the group in one glance, then makes a queue or picks one game. */
 export function GroupFinder({
   group,
+  tags,
   onChange,
   onMakeQueue,
   onRandom,
   canPlay,
 }: {
   group: Group;
+  /** The tags to choose from. None hides the choice. */
+  tags: GameTag[];
   onChange: (group: Group) => void;
   onMakeQueue: () => void;
   onRandom: () => void;
   /** False when no game fits. */
   canPlay: boolean;
 }) {
-  const { t } = useLang();
+  const { lang, t } = useLang();
+  const [isTagsOpen, setIsTagsOpen] = useState(false);
   const set = (update: Partial<Group>) => onChange({ ...group, ...update });
   const isAny = !Object.values(group).some(Boolean);
+
+  const tagName = (tag: GameTag) => (lang === "es" && tag.name_es) || tag.name;
+  const chosen = tags.filter((tag) => group.tags?.includes(tag.slug));
+  const toggleTag = (slug: string) => {
+    const others = chosen.map((tag) => tag.slug).filter((other) => other !== slug);
+    const next = others.length < chosen.length ? others : [...others, slug];
+    set({ tags: next.length ? next : null });
+  };
+  const categories: Array<[TagCategory, string]> = [
+    ["type", t("Type", "Tipo")],
+    ["mood", t("Mood", "Ambiente")],
+    ["activity", t("What you do", "Qué se hace")],
+    ["occasion", t("Good for", "Ideal para")],
+  ];
 
   const from = group.ages ? position(AGE_STOPS, group.ages[0]) : 0;
   const to = group.ages ? position(AGE_STOPS, group.ages[1]) : LAST_AGE;
@@ -130,6 +149,25 @@ export function GroupFinder({
           ]}
           onChange={(style) => set({ style })}
         />
+        {tags.length > 0 && (
+          <button
+            type="button"
+            aria-expanded={isTagsOpen}
+            aria-controls="tag-choice"
+            onClick={() => setIsTagsOpen(!isTagsOpen)}
+            className="field flex w-auto max-w-full items-center gap-2 text-left"
+          >
+            <span className="max-w-56 truncate">
+              {chosen.length
+                ? chosen.map(tagName).join(", ")
+                : t("Any kind of game", "Cualquier tipo de juego")}
+            </span>
+            <ChevronDown
+              className={`h-4 w-4 shrink-0 ${isTagsOpen ? "rotate-180" : ""}`}
+              aria-hidden="true"
+            />
+          </button>
+        )}
         {!isAny && (
           <button
             type="button"
@@ -150,6 +188,34 @@ export function GroupFinder({
           </button>
         </div>
       </div>
+      {isTagsOpen && tags.length > 0 && (
+        <div id="tag-choice" className="mt-4 flex flex-wrap gap-x-8 gap-y-3 rounded-2xl bg-white p-4">
+          {categories
+            .filter(([category]) => tags.some((tag) => tag.category === category))
+            .map(([category, name]) => (
+              <div key={category} role="group" aria-labelledby={`tags-${category}`}>
+                <p id={`tags-${category}`} className="text-[0.9375rem] font-semibold">
+                  {name}
+                </p>
+                <div className="mt-1.5 flex flex-wrap gap-2">
+                  {tags
+                    .filter((tag) => tag.category === category)
+                    .map((tag) => (
+                      <button
+                        key={tag.id}
+                        type="button"
+                        aria-pressed={chosen.includes(tag)}
+                        onClick={() => toggleTag(tag.slug)}
+                        className="min-h-9 rounded-full bg-mist px-3.5 font-semibold hover:bg-line aria-pressed:bg-ink aria-pressed:text-white"
+                      >
+                        {tagName(tag)}
+                      </button>
+                    ))}
+                </div>
+              </div>
+            ))}
+        </div>
+      )}
     </form>
   );
 }

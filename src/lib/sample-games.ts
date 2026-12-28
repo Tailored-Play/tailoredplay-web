@@ -116,6 +116,19 @@ const BEST_AGES: Record<string, [number, number]> = {
   "after-hours": [25, 65],
   "lantern-lake": [6, 13],
 };
+const TAGS: Record<string, string[]> = {
+  "mango-rush": ["action", "chaotic", "react-fast", "quick-break"],
+  "paper-planes": ["action", "relaxed", "funny", "quick-break"],
+  "midnight-bakery": ["action", "chaotic", "talk-a-lot"],
+  "signal-lost": ["words", "tense", "bluff", "deduce"],
+  "tiny-monarchs": ["board", "negotiate", "main-event"],
+  "rumor-mill": ["words", "funny", "bluff", "icebreaker"],
+  "lantern-lake": ["puzzle", "relaxed"],
+  "cable-car-chaos": ["action", "chaotic", "funny", "talk-a-lot"],
+  "after-hours": ["tense", "bluff", "deduce", "main-event"],
+  housemates: ["board", "relaxed", "deduce", "icebreaker"],
+  sands: ["cards", "tense", "push-your-luck", "quick-break"],
+};
 const NEED_MUTE = ["signal-lost", "after-hours"];
 
 const makeSamples = (): Game[] => [
@@ -155,6 +168,7 @@ const makeSamples = (): Game[] => [
     play_style: g.style,
     best_age_from: BEST_AGES[g.slug]?.[0] ?? g.age,
     best_age_to: BEST_AGES[g.slug]?.[1] ?? 99,
+    tags: TAGS[g.slug] ?? [],
     needs_mute: NEED_MUTE.includes(g.slug),
     sync_type: "multiplayer_ngo",
     // Every sample starts Abyssal Relics, so a whole queue can be tried

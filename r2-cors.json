@@ -1,6 +1,6 @@
 [
   {
-    "AllowedOrigins": ["https://YOUR-SITE-ADDRESS"],
+    "AllowedOrigins": ["https://tailoredplay.net", "http://localhost:3000"],
     "AllowedMethods": ["GET", "HEAD", "PUT"],
     "AllowedHeaders": ["content-type", "content-encoding", "cache-control"],
     "MaxAgeSeconds": 86400

@@ -11,6 +11,7 @@ import { ANY_GROUP, buildQueue, gamesForGroup, isShowcaseOpen, pickRandom } from
 import { useGames } from "@/lib/use-games";
 import { useGroup } from "@/lib/use-group";
 import { useShelf } from "@/lib/use-shelf";
+import { useTags } from "@/lib/use-tags";
 import { Game } from "@/types/database";
 
 export function GamesList() {
@@ -48,6 +49,7 @@ function Finder({ games }: { games: Game[] }) {
   const { t } = useLang();
   const { group, setGroup } = useGroup();
   const shelf = useShelf();
+  const tags = useTags(games);
   const [mix, setMix] = useState(0);
   const [queue, setQueue] = useState<Game[]>([]);
   const [random, setRandom] = useState<Game | null>(null);
@@ -78,6 +80,7 @@ function Finder({ games }: { games: Game[] }) {
     <>
       <GroupFinder
         group={group}
+        tags={tags}
         onChange={setGroup}
         canPlay={playable.length > 0}
         onRandom={pick}
