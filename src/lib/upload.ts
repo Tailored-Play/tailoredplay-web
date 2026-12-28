@@ -38,6 +38,7 @@ export async function uploadGameFile(
 
   const form = new FormData();
   form.append("slug", slug);
+  form.append("version", version);
   form.append("fileName", file.targetFileName);
   form.append("file", new File([file.blob], file.targetFileName));
   const saved = await fetch("/api/admin/local-upload", { method: "POST", body: form });

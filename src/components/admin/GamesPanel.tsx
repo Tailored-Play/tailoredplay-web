@@ -2,67 +2,53 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { FileButton, Status } from "@/components/admin/fields";
+import { GameForm, OpenGame } from "@/components/admin/GameForm";
 import { GamePicture } from "@/components/games/GameCard";
-import { deleteGame, getGames, saveGame } from "@/lib/store/platform-store";
-import { readUnityZip, UnityBuildFile } from "@/lib/unity-zip";
-import { newVersion, uploadGameFile, uploadImage } from "@/lib/upload";
-import { AdsMode, Game, GameSyncType, PlayStyle } from "@/types/database";
+import { discardDraft, getDrafts } from "@/lib/game-admin";
+import { applyFields, checkGame, GameFields, missingParts, NEW_GAME, readSheet, toSheet } from "@/lib/game-sheet";
+import { deleteGame, getGames, getTags } from "@/lib/store/platform-store";
+import { readGamePack } from "@/lib/unity-zip";
+import { uploadImage } from "@/lib/upload";
+import { Game, GameDraft, GameTag } from "@/types/database";
 
-const NEW_GAME = {
-  title: "",
-  slug: "",
-  tagline: "",
-  description: "",
-  how_to_play: "",
-  translations: {} as Game["translations"],
-  accent_color: "#2450f0",
-  thumbnail_url: "",
-  screenshots: [] as string[],
-  min_players: 2,
-  max_players: 8,
-  ideal_duration_mins: 15,
-  min_age: 10,
-  experience: 1,
-  play_style: "competitive" as PlayStyle,
-  best_age_from: 10,
-  best_age_to: 99,
-  needs_mute: false,
-  sync_type: "multiplayer_ngo" as GameSyncType,
-  ads_mode: "inherit" as AdsMode,
-  r2_base_url: "",
-  build_file_prefix: "Build",
-  is_published: false,
-  coming_soon: false,
-  sort_order: 100,
-};
-type Draft = typeof NEW_GAME & { id?: string };
+type State = "published" | "coming_soon" | "hidden";
+const STATES: Record<State, string> = { published: "Published", coming_soon: "Coming soon", hidden: "Hidden" };
+const stateOf = (game: Game): State =>
+  !game.is_published ? "hidden" : game.coming_soon ? "coming_soon" : "published";
 
-const toDraft = (game: Game): Draft => {
-  // Keep only what the form edits, so saving never sends other columns
-  const draft: Draft = { ...NEW_GAME, id: game.id };
-  for (const key of Object.keys(NEW_GAME) as Array<keyof typeof NEW_GAME>) {
-    Object.assign(draft, { [key]: game[key] });
-  }
-  return draft;
-};
+/** Accents and capitals do not matter in a search. */
+const simple = (text: string) =>
+  text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
-const toSlug = (title: string) =>
-  title
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
+function download(game: Game) {
+  const file = new Blob([JSON.stringify(toSheet(game), null, 2)], { type: "application/json" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(file);
+  link.download = `${game.slug}.json`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
 
-/** Everything about a game: texts in both languages, pictures and the Unity build. */
+/** The list of games, the drafts of agents and the way in for new packs. */
 export function GamesPanel() {
   const [games, setGames] = useState<Game[]>([]);
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [build, setBuild] = useState<UnityBuildFile[]>([]);
+  const [tags, setTags] = useState<GameTag[]>([]);
+  const [drafts, setDrafts] = useState<GameDraft[]>([]);
+  const [open, setOpen] = useState<(OpenGame & { from?: GameDraft }) | null>(null);
+  const [search, setSearch] = useState("");
+  const [state, setState] = useState<State | "all">("all");
   const [message, setMessage] = useState<string | null>(null);
+  const [problems, setProblems] = useState<string[]>([]);
   const [isBusy, setIsBusy] = useState(false);
 
-  const load = useCallback(async () => setGames(await getGames(true)), []);
+  const load = useCallback(async () => {
+    const [nextGames, nextTags, nextDrafts] = await Promise.all([getGames(true), getTags(), getDrafts()]);
+    setGames(nextGames);
+    setTags(nextTags);
+    setDrafts(nextDrafts);
+    return { games: nextGames, tags: nextTags };
+  }, []);
   useEffect(() => {
     const timer = setTimeout(() => {
       load().catch((e: Error) => setMessage(e.message));
@@ -70,78 +56,94 @@ export function GamesPanel() {
     return () => clearTimeout(timer);
   }, [load]);
 
-  const change = (update: Partial<Draft>) =>
-    setDraft((prev) => (prev ? { ...prev, ...update } : prev));
-  const changeSpanish = (update: Partial<NonNullable<Game["translations"]["es"]>>) =>
-    setDraft((prev) =>
-      prev
-        ? { ...prev, translations: { ...prev.translations, es: { ...prev.translations.es, ...update } } }
-        : prev
-    );
-  const open = (next: Draft | null) => {
-    setDraft(next);
-    setBuild([]);
-    setMessage(null);
+  const say = (text: string | null, list: string[] = []) => {
+    setMessage(text);
+    setProblems(list);
   };
-
-  const run = async (action: () => Promise<string>, failure: string) => {
+  const run = async (action: () => Promise<void>, failure: string) => {
     setIsBusy(true);
     try {
-      setMessage(await action());
+      await action();
     } catch (err) {
       console.error("[admin]", err);
-      setMessage(`${failure}: ${(err as Error).message}`);
+      say(`${failure}: ${(err as Error).message}`);
     }
     setIsBusy(false);
   };
-
-  const handleZip = (file: File | undefined) => {
-    if (!file) return;
-    void run(async () => {
-      const files = await readUnityZip(file);
-      setBuild(files);
-      return files.length
-        ? `Found ${files.length} game files. Save the game to upload them.`
-        : "This zip has no Unity web build.";
-    }, "Could not read the zip");
+  const show = (next: OpenGame & { from?: GameDraft }) => {
+    say(null);
+    setOpen(next);
+    window.scrollTo(0, 0);
   };
 
-  const handleImages = (files: FileList | null, isCover: boolean) => {
-    if (!draft || !files?.length) return;
-    if (!draft.slug) {
-      setMessage("Write the game's name first.");
-      return;
-    }
+  const handlePack = ([file]: File[]) =>
     void run(async () => {
-      const urls: string[] = [];
-      for (const file of files) urls.push(await uploadImage(draft.slug, file));
-      if (isCover) change({ thumbnail_url: urls[0] });
-      else change({ screenshots: [...draft.screenshots, ...urls] });
-      return "Picture uploaded. Save the game to keep it.";
-    }, "The picture was not uploaded");
-  };
-
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!draft) return;
-    void run(async () => {
-      let baseUrl = draft.r2_base_url.trim() || `/builds/${draft.slug}`;
-      const version = newVersion();
-      for (const [i, file] of build.entries()) {
-        setMessage(`Uploading ${i + 1} of ${build.length}: ${file.targetFileName}`);
-        baseUrl = await uploadGameFile(draft.slug, version, file);
+      say("Reading the pack...");
+      const pack = await readGamePack(file);
+      // The newest games and tags, in case another tab or an agent changed them
+      const now = await load();
+      if (!pack.sheet && !pack.problems.length) {
+        return say("This pack has no game.json. To change only the Unity build, edit the game and choose the zip there.");
       }
-      await saveGame({
-        ...draft,
-        title: draft.title.trim(),
-        r2_base_url: baseUrl,
-        ...(build.length > 0 && { build_file_prefix: "Build" }),
+      const { fields, files, problems: mistakes } = pack.sheet
+        ? readSheet(pack.sheet, now.tags.map((tag) => tag.slug))
+        : { fields: {}, files: {}, problems: [] };
+      const all = [...pack.problems, ...mistakes];
+
+      const pictures = new Map<string, File>();
+      for (const name of [files.cover, ...(files.pictures ?? [])]) {
+        if (!name || /^(https:\/)?\//.test(name)) continue;
+        const picture = await pack.picture(name);
+        if (picture) pictures.set(name, picture);
+        else all.push(`${name} is not in the pack`);
+      }
+      const live = now.games.find((g) => g.slug === fields.slug) ?? null;
+      if (!all.length) all.push(...checkGame(applyFields<GameFields>(live ?? NEW_GAME, fields)));
+      if (all.length) return say(`${file.name} has mistakes, so nothing was loaded:`, all);
+
+      const slug = fields.slug!;
+      const addresses = new Map<string, string>();
+      for (const [name, picture] of pictures) {
+        say(`Uploading ${name}`);
+        addresses.set(name, await uploadImage(slug, picture));
+      }
+      const addressOf = (name: string) => addresses.get(name) ?? name;
+      if (files.cover) fields.thumbnail_url = addressOf(files.cover);
+      if (files.pictures) fields.screenshots = files.pictures.map(addressOf);
+      show({
+        live,
+        fields: applyFields<GameFields>(live ?? NEW_GAME, fields),
+        build: pack.build,
+        source: `Loaded from ${file.name}.`,
       });
+    }, "Could not load the pack");
+
+  const handleReview = (draft: GameDraft) => {
+    const live = games.find((g) => g.slug === draft.slug) ?? null;
+    show({
+      live,
+      fields: applyFields<GameFields>(live ?? NEW_GAME, draft.fields),
+      build: [],
+      source: `Prepared by ${draft.author || "an agent"}: ${draft.note || "no note."}`,
+      from: draft,
+    });
+  };
+
+  const handleDiscard = (draft: GameDraft) => {
+    if (!window.confirm(`Discard the draft of ${draft.slug}? The game itself does not change.`)) return;
+    void run(async () => {
+      await discardDraft(draft);
       await load();
-      setDraft(null);
-      setBuild([]);
-      return `${draft.title.trim()} is saved.`;
-    }, "The game was not saved");
+      say("The draft was discarded.");
+    }, "The draft was not discarded");
+  };
+
+  const handleSaved = async (title: string) => {
+    if (open?.from) await discardDraft(open.from);
+    await load();
+    setOpen(null);
+    say(`${title} is saved.`);
+    window.scrollTo(0, 0);
   };
 
   const handleDelete = (game: Game) => {
@@ -151,44 +153,126 @@ export function GamesPanel() {
     void run(async () => {
       await deleteGame(game.id);
       await load();
-      return `${game.title} was deleted.`;
+      say(`${game.title} was deleted.`);
     }, "The game was not deleted");
   };
 
-  const status = message && (
-    <p role="status" className="rounded-2xl bg-sun px-4 py-3 font-semibold">
-      {message}
-    </p>
+  if (open) {
+    return <GameForm game={open} tags={tags} onClose={() => setOpen(null)} onSaved={handleSaved} />;
+  }
+
+  const tagName = new Map(tags.map((tag) => [tag.slug, `${tag.name} ${tag.name_es}`]));
+  const shown = games.filter(
+    (game) =>
+      (state === "all" || stateOf(game) === state) &&
+      simple(`${game.title} ${game.slug} ${game.tags.map((slug) => tagName.get(slug)).join(" ")}`).includes(
+        simple(search.trim())
+      )
   );
 
-  if (!draft) {
-    return (
-      <div className="space-y-5">
-        {status}
-        <button type="button" onClick={() => open(NEW_GAME)} className="btn btn-play">
-          Add a game
+  return (
+    <div className="space-y-5">
+      <Status message={message} problems={problems} />
+
+      <div className="flex flex-wrap items-center gap-4">
+        <FileButton label="Load a game pack" accept=".zip,.json" disabled={isBusy} className="btn-play" onFiles={handlePack} />
+        <button type="button" onClick={() => show({ live: null, fields: NEW_GAME, build: [] })} className="btn">
+          Add a game by hand
         </button>
-        <ul className="space-y-3">
-          {games.map((game) => (
+        <p className="min-w-60 flex-1 text-ink-soft">
+          A pack is a zip with a game.json, its pictures and the Unity build. A game.json alone also works.
+        </p>
+      </div>
+
+      {drafts.length > 0 && (
+        <section aria-labelledby="drafts-title" className="card">
+          <h2 id="drafts-title" className="text-xl">
+            Prepared by agents, waiting for you
+          </h2>
+          <ul className="mt-2 divide-y divide-line">
+            {drafts.map((draft) => (
+              <li key={draft.slug} className="flex flex-wrap items-center gap-x-4 py-2">
+                <div className="min-w-60 flex-1">
+                  <p className="font-semibold">
+                    {draft.fields.title ?? games.find((g) => g.slug === draft.slug)?.title ?? draft.slug}
+                    {games.some((g) => g.slug === draft.slug) ? ", changes" : ", new game"}
+                  </p>
+                  <p className="break-words text-ink-soft">
+                    {draft.author || "An agent"}, {new Date(draft.created_at).toLocaleString("en-GB")}. {draft.note}
+                  </p>
+                </div>
+                <button type="button" onClick={() => handleReview(draft)} className="btn btn-sun btn-small">
+                  Review<span className="sr-only"> {draft.slug}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => handleDiscard(draft)}
+                  className="min-h-11 px-2 font-semibold text-alert underline"
+                >
+                  Discard<span className="sr-only"> the draft of {draft.slug}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="field-label mb-0 min-w-60 flex-1">
+          Search by name or tag
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="field mt-1 font-normal"
+          />
+        </label>
+        <div role="group" aria-label="Show" className="flex flex-wrap gap-2">
+          {(["all", ...Object.keys(STATES)] as Array<State | "all">).map((id) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={state === id}
+              onClick={() => setState(id)}
+              className={`btn btn-small ${state === id ? "btn-ink" : ""}`}
+            >
+              {id === "all" ? "All" : STATES[id]}{" "}
+              {id === "all" ? games.length : games.filter((g) => stateOf(g) === id).length}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <ul className="space-y-3">
+        {shown.map((game) => {
+          const missing = missingParts(game);
+          return (
             <li key={game.id} className="flex flex-wrap items-center gap-4 rounded-2xl bg-white p-3">
-              <GamePicture
-                src={game.thumbnail_url}
-                accent={game.accent_color}
-                className="h-16 w-28 rounded-xl"
-              />
-              <div className="min-w-48 flex-1">
+              <GamePicture src={game.thumbnail_url} accent={game.accent_color} className="h-16 w-28 rounded-xl" />
+              <div className="min-w-60 flex-1">
                 <h2 className="text-xl">{game.title}</h2>
                 <p className="text-ink-soft">
-                  {!game.is_published ? "Hidden" : game.coming_soon ? "Coming soon" : "Published"},{" "}
-                  {game.min_players} to {game.max_players} players
+                  {STATES[stateOf(game)]}, {game.min_players} to {game.max_players} players
                 </p>
+                {missing.needed.length > 0 && (
+                  <p className="font-semibold text-alert">Needs {missing.needed.join(", ")}</p>
+                )}
+                {missing.nice.length > 0 && <p className="text-ink-soft">Better with {missing.nice.join(", ")}</p>}
               </div>
               {game.is_published && (
                 <Link href={`/games/${game.slug}`} className="link inline-flex min-h-11 items-center">
                   See its page
                 </Link>
               )}
-              <button type="button" onClick={() => open(toDraft(game))} className="btn btn-sun btn-small">
+              <button type="button" onClick={() => download(game)} className="link min-h-11">
+                Download its sheet<span className="sr-only">: {game.title}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => show({ live: game, fields: game, build: [] })}
+                className="btn btn-sun btn-small"
+              >
                 Edit<span className="sr-only"> {game.title}</span>
               </button>
               <button
@@ -200,286 +284,10 @@ export function GamesPanel() {
                 Delete<span className="sr-only"> {game.title}</span>
               </button>
             </li>
-          ))}
-        </ul>
-        {games.length === 0 && <p className="card">No games yet.</p>}
-      </div>
-    );
-  }
-
-  const spanish = draft.translations.es ?? {};
-  return (
-    <form onSubmit={handleSave} className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-3xl">{draft.id ? `Edit ${draft.title}` : "New game"}</h2>
-        <button type="button" onClick={() => open(null)} className="btn btn-small">
-          Back to the list
-        </button>
-      </div>
-
-      <section className="card grid gap-4 sm:grid-cols-2">
-        <Text
-          label="Name"
-          required
-          value={draft.title}
-          onChange={(title) =>
-            change(draft.id ? { title } : { title, slug: toSlug(title) })
-          }
-        />
-        <Text
-          label="Address on the site"
-          required
-          pattern="[a-z0-9\-]{1,64}"
-          title="Small letters, numbers and hyphens"
-          value={draft.slug}
-          onChange={(slug) => change({ slug })}
-        />
-      </section>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <section className="card space-y-4">
-          <h3 className="text-xl">English</h3>
-          <Text label="One line about it" value={draft.tagline} onChange={(tagline) => change({ tagline })} />
-          <Text label="Description" rows={4} value={draft.description} onChange={(description) => change({ description })} />
-          <Text label="How to play, one step per line" rows={5} value={draft.how_to_play} onChange={(how_to_play) => change({ how_to_play })} />
-        </section>
-        <section className="card space-y-4">
-          <h3 className="text-xl">Spanish</h3>
-          <Text label="One line about it (Spanish)" value={spanish.tagline ?? ""} onChange={(tagline) => changeSpanish({ tagline })} />
-          <Text label="Description (Spanish)" rows={4} value={spanish.description ?? ""} onChange={(description) => changeSpanish({ description })} />
-          <Text label="How to play, one step per line (Spanish)" rows={5} value={spanish.how_to_play ?? ""} onChange={(how_to_play) => changeSpanish({ how_to_play })} />
-        </section>
-      </div>
-
-      <section className="card space-y-4">
-        <h3 className="text-xl">Pictures</h3>
-        <div className="flex flex-wrap items-start gap-4">
-          <GamePicture src={draft.thumbnail_url} accent={draft.accent_color} className="h-28 w-48 rounded-xl" />
-          <label className="field-label">
-            Cover
-            <input
-              type="file"
-              accept="image/*"
-              disabled={isBusy}
-              onChange={(e) => handleImages(e.target.files, true)}
-              className="mt-1 block min-h-11 font-normal"
-            />
-          </label>
-          <label className="field-label">
-            Colour
-            <input
-              type="color"
-              value={draft.accent_color}
-              onChange={(e) => change({ accent_color: e.target.value })}
-              className="mt-1 block h-11 w-20"
-            />
-          </label>
-        </div>
-        <label className="field-label">
-          Pictures for its page
-          <input
-            type="file"
-            accept="image/*"
-            multiple
-            disabled={isBusy}
-            onChange={(e) => handleImages(e.target.files, false)}
-            className="mt-1 block min-h-11 font-normal"
-          />
-        </label>
-        <ul className="flex flex-wrap gap-3">
-          {draft.screenshots.map((src, i) => (
-            <li key={src}>
-              <GamePicture src={src} accent={draft.accent_color} className="h-20 w-36 rounded-xl" />
-              <button
-                type="button"
-                onClick={() => change({ screenshots: draft.screenshots.filter((s) => s !== src) })}
-                className="min-h-11 text-sm font-semibold text-alert underline"
-              >
-                Remove<span className="sr-only"> picture {i + 1}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="card grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Count label="Fewest players" min={2} value={draft.min_players} onChange={(min_players) => change({ min_players })} />
-        <Count label="Most players" min={draft.min_players} value={draft.max_players} onChange={(max_players) => change({ max_players })} />
-        <Count label="Minutes" min={1} value={draft.ideal_duration_mins} onChange={(ideal_duration_mins) => change({ ideal_duration_mins })} />
-        <Count label="Place in the list (low goes first)" min={0} value={draft.sort_order} onChange={(sort_order) => change({ sort_order })} />
-        <Count label="Youngest age allowed" min={3} max={18} value={draft.min_age} onChange={(min_age) => change({ min_age })} />
-        <Count label="Best from this age" min={3} max={draft.best_age_to} value={draft.best_age_from} onChange={(best_age_from) => change({ best_age_from })} />
-        <Count label="Best up to this age (99 for everyone)" min={draft.best_age_from} max={99} value={draft.best_age_to} onChange={(best_age_to) => change({ best_age_to })} />
-        <label className="field-label">
-          Needs players who
-          <select
-            value={draft.experience}
-            onChange={(e) => change({ experience: Number(e.target.value) })}
-            className="field mt-1"
-          >
-            <option value={1}>Never played games before</option>
-            <option value={2}>Played a few games</option>
-            <option value={3}>Play often</option>
-          </select>
-        </label>
-        <label className="field-label sm:col-span-2">
-          Against or together
-          <select
-            value={draft.play_style}
-            onChange={(e) => change({ play_style: e.target.value as PlayStyle })}
-            className="field mt-1"
-          >
-            <option value="competitive">Everyone for themselves</option>
-            <option value="cooperative">All together against the game</option>
-            <option value="teams">In teams</option>
-          </select>
-        </label>
-        <div className="sm:col-span-2">
-          <Check
-            label="Players must mute their call"
-            checked={draft.needs_mute}
-            onChange={(needs_mute) => change({ needs_mute })}
-          />
-        </div>
-        <label className="field-label sm:col-span-2">
-          How people play
-          <select
-            value={draft.sync_type}
-            onChange={(e) => change({ sync_type: e.target.value as GameSyncType })}
-            className="field mt-1"
-          >
-            <option value="multiplayer_ngo">All in the same match</option>
-            <option value="synced_singleplayer">Each on their own, at the same time</option>
-          </select>
-        </label>
-        <label className="field-label sm:col-span-2">
-          Ads in this game
-          <select
-            value={draft.ads_mode}
-            onChange={(e) => change({ ads_mode: e.target.value as AdsMode })}
-            className="field mt-1"
-          >
-            <option value="inherit">Follow the site and the host&apos;s pass</option>
-            <option value="force_off">Never</option>
-            <option value="force_on">Always, even with a pass</option>
-          </select>
-        </label>
-      </section>
-
-      <section className="card space-y-3">
-        <h3 className="text-xl">Unity build</h3>
-        <label className="field-label">
-          Zip with the web build
-          <input
-            type="file"
-            accept=".zip"
-            disabled={isBusy}
-            onChange={(e) => handleZip(e.target.files?.[0])}
-            className="mt-1 block min-h-11 font-normal"
-          />
-        </label>
-        {build.length > 0 && (
-          <ul>
-            {build.map((f) => (
-              <li key={f.targetFileName}>
-                {f.targetFileName}, {(f.blob.size / 1024 / 1024).toFixed(1)} MB
-              </li>
-            ))}
-          </ul>
-        )}
-        <Text
-          label="Where the build is (filled in by the upload)"
-          value={draft.r2_base_url}
-          onChange={(r2_base_url) => change({ r2_base_url })}
-        />
-      </section>
-
-      <section className="card flex flex-wrap items-center gap-x-8 gap-y-3">
-        <Check label="Published" checked={draft.is_published} onChange={(is_published) => change({ is_published })} />
-        <Check label="Coming soon (listed, but nobody can start it)" checked={draft.coming_soon} onChange={(coming_soon) => change({ coming_soon })} />
-        <button type="submit" disabled={isBusy} className="btn btn-play btn-big ml-auto">
-          {isBusy ? "Working..." : "Save game"}
-        </button>
-      </section>
-      {status}
-    </form>
-  );
-}
-
-function Text({
-  label,
-  value,
-  onChange,
-  rows,
-  ...input
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  rows?: number;
-  required?: boolean;
-  pattern?: string;
-  title?: string;
-}) {
-  return (
-    <label className="field-label">
-      {label}
-      {rows ? (
-        <textarea rows={rows} value={value} onChange={(e) => onChange(e.target.value)} className="field mt-1 font-normal" />
-      ) : (
-        <input {...input} value={value} onChange={(e) => onChange(e.target.value)} className="field mt-1 font-normal" />
-      )}
-    </label>
-  );
-}
-
-function Count({
-  label,
-  value,
-  min,
-  max,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max?: number;
-  onChange: (value: number) => void;
-}) {
-  return (
-    <label className="field-label">
-      {label}
-      <input
-        type="number"
-        required
-        min={min}
-        max={max}
-        value={Number.isNaN(value) ? "" : value}
-        onChange={(e) => onChange(e.target.valueAsNumber)}
-        className="field mt-1 font-normal"
-      />
-    </label>
-  );
-}
-
-function Check({
-  label,
-  checked,
-  onChange,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    <label className="flex min-h-11 items-center gap-2.5 font-semibold">
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-        className="h-6 w-6 accent-play"
-      />
-      {label}
-    </label>
+          );
+        })}
+      </ul>
+      {shown.length === 0 && <p className="card">{games.length ? "No game matches." : "No games yet."}</p>}
+    </div>
   );
 }

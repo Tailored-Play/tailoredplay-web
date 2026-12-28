@@ -54,6 +54,36 @@ export const toSlug = (title: string) =>
 
 export type GameFields = Omit<Game, "id" | "created_at" | "is_published">;
 
+/** Where a new game starts. */
+export const NEW_GAME: GameFields = {
+  slug: "",
+  title: "",
+  tagline: "",
+  description: "",
+  how_to_play: "",
+  translations: {},
+  accent_color: "#2450f0",
+  thumbnail_url: "",
+  screenshots: [],
+  min_players: 2,
+  max_players: 8,
+  ideal_duration_mins: 15,
+  min_age: 10,
+  experience: 1,
+  play_style: "competitive",
+  best_age_from: 10,
+  best_age_to: 99,
+  needs_mute: false,
+  chat_rules: [],
+  tags: [],
+  sync_type: "multiplayer_ngo",
+  ads_mode: "inherit",
+  r2_base_url: "",
+  build_file_prefix: "Build",
+  coming_soon: false,
+  sort_order: 100,
+};
+
 type Check = (value: unknown) => string | null;
 const text =
   (max: number): Check =>
