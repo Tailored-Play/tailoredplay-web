@@ -1,11 +1,13 @@
 "use client";
 
+import { STARTER_TAGS } from "@/lib/game-sheet";
 import { completeGame, SEED_GAMES, sortGames } from "@/lib/games";
 import { HAS_SAMPLE_GAMES, SAMPLE_GAMES, SAMPLE_SHELF } from "@/lib/sample-games";
 import { EMPTY_SHELF, Group, Shelf } from "@/lib/showcase";
 import {
   EntitlementLog,
   Game,
+  GameTag,
   MonetizationSettings,
   Party,
   PartyMember,
@@ -35,6 +37,7 @@ const STORAGE_KEYS = {
   ENTITLEMENTS: "tp_entitlements_v1",
   MONETIZATION: "tp_monetization_v1",
   FAVORITES: "tp_favorites_v1",
+  TAGS: "tp_game_tags_v1",
 };
 
 const BROADCAST_CHANNEL_NAME = "tailoredplay_realtime_sync_v1";
@@ -435,24 +438,65 @@ export async function getGames(includeUnpublished = false): Promise<Game[]> {
   ensureLocalSeed();
   const supabase = getSupabaseBrowserClient();
   if (supabase) {
-    let query = supabase
-      .from("games")
-      .select("*")
-      .order("created_at", { ascending: false });
-    if (!includeUnpublished) {
-      query = query.eq("is_published", true);
-    }
-    const { data, error } = await query;
+    const load = (columns: string) => {
+      const query = supabase
+        .from("games")
+        .select(columns)
+        .order("created_at", { ascending: false });
+      return includeUnpublished ? query : query.eq("is_published", true);
+    };
+    let { data, error } = await load("*, game_tag_links(game_tags(slug))");
+    // A database without migration 007 has no tags
+    if (error?.code === "PGRST200") ({ data, error } = await load("*"));
     if (error) {
       throw new Error(`Failed to load games: ${error.message}`);
     }
-    return sortGames((data || []) as Game[]);
+    type Row = Game & { game_tag_links?: Array<{ game_tags: { slug: string } | null }> };
+    return sortGames(
+      ((data ?? []) as unknown as Row[]).map(({ game_tag_links: links, ...game }) => ({
+        ...game,
+        tags: (links ?? []).flatMap((link) => link.game_tags?.slug ?? []).sort(),
+      }))
+    );
   }
 
   const games = sortGames(readLocal<Game[]>(STORAGE_KEYS.GAMES, SEED_GAMES));
   if (includeUnpublished) return games;
   const published = games.filter((g) => g.is_published);
   return HAS_SAMPLE_GAMES ? [...published, ...SAMPLE_GAMES] : published;
+}
+
+/** Every tag, in the order people see them. Empty in a database without migration 007. */
+export async function getTags(): Promise<GameTag[]> {
+  const supabase = getSupabaseBrowserClient();
+  let tags: GameTag[];
+  if (supabase) {
+    const { data, error } = await supabase.from("game_tags").select("*");
+    if (error) console.warn("[tags]", error.message);
+    tags = data ?? [];
+  } else {
+    tags = readLocal<GameTag[]>(
+      STORAGE_KEYS.TAGS,
+      STARTER_TAGS.map((tag) => ({ ...tag, id: tag.slug }))
+    );
+  }
+  const order = ["type", "mood", "activity", "occasion"];
+  return [...tags].sort(
+    (a, b) =>
+      order.indexOf(a.category) - order.indexOf(b.category) ||
+      a.sort_order - b.sort_order ||
+      a.name.localeCompare(b.name)
+  );
+}
+
+/** The tags of a site without a database. `change` gives the tags and the games to keep. */
+export function changeLocalTags(
+  change: (tags: GameTag[], games: Game[]) => { tags: GameTag[]; games: Game[] },
+  current: GameTag[]
+): void {
+  const next = change(current, readLocal<Game[]>(STORAGE_KEYS.GAMES, SEED_GAMES).map(completeGame));
+  writeLocal(STORAGE_KEYS.TAGS, next.tags);
+  writeLocal(STORAGE_KEYS.GAMES, next.games);
 }
 
 /** What this visitor and everyone else play. Never throws: the showcase can do without. */
@@ -540,10 +584,19 @@ export async function saveGame(
 ): Promise<void> {
   const supabase = getSupabaseBrowserClient();
   if (supabase) {
-    const { error } = game.id
-      ? await supabase.from("games").update(game).eq("id", game.id)
-      : await supabase.from("games").insert(game);
+    // Tags live in their own table
+    const { tags, ...columns } = game;
+    const { data, error } = await (game.id
+      ? supabase.from("games").update(columns).eq("id", game.id)
+      : supabase.from("games").insert(columns)
+    ).select("id");
+    if (error?.code === "23505") throw new Error("Another game already uses this address name");
     if (error) throw new Error(error.message);
+    if (!data?.length) throw new Error("This game no longer exists, or your account is not an admin");
+    if (tags) {
+      const result = await supabase.rpc("set_game_tags", { p_game: data[0].id, p_tags: tags });
+      if (result.error) throw new Error(`The game is saved, but not its tags. ${result.error.message}`);
+    }
     return;
   }
 
