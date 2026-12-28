@@ -234,7 +234,7 @@ export function PartyChatDrawer({
             <div
               key={m.id}
               className={`w-fit max-w-[88%] rounded-2xl px-3.5 py-2 ${
-                isMine ? "ml-auto bg-sun" : "bg-mist"
+                isMine ? "ml-auto bg-play text-white" : "bg-mist"
               } ${sameSender ? "" : "mt-2.5 first:mt-0"}`}
             >
               {!isMine && !sameSender && (
@@ -256,7 +256,11 @@ export function PartyChatDrawer({
                 <p className="break-words">{parsed.text}</p>
               )}
               {timeText && (
-                <p className="mt-0.5 text-right text-[11px] leading-none text-ink-soft">
+                <p
+                  className={`mt-0.5 text-right text-[11px] leading-none ${
+                    isMine ? "text-white/75" : "text-ink-soft"
+                  }`}
+                >
                   {timeText}
                 </p>
               )}
@@ -284,7 +288,7 @@ export function PartyChatDrawer({
                   onClick={() => setEmojiTab(cat.id)}
                   className={`rounded-lg px-2 py-1 text-base transition ${
                     cat.id === activeCategory.id
-                      ? "bg-sun font-bold"
+                      ? "bg-surface font-bold ring-2 ring-play"
                       : "hover:bg-surface"
                   }`}
                 >
