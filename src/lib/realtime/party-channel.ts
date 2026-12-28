@@ -4,15 +4,18 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { EventPacket, OrderedEvents } from "@/lib/realtime/ordered-events";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { notifyBroadcast } from "@/lib/store/platform-store";
+import type { PartyMessage } from "@/types/database";
 
 export interface PartyRealtimeHandlers {
   onPartyChanged?: () => void;
   onMembersChanged?: (onlineUserIds: string[]) => void;
   onScoresChanged?: () => void;
   onMessagesChanged?: () => void;
+  onChatMessage?: (message: PartyMessage) => void;
   onUnityEvent?: (payload: unknown) => void;
   onAdBreakTriggered?: (placement: string) => void;
   onReconnected?: () => void;
+  onConnectionChange?: (isConnected: boolean) => void;
 }
 
 const activeParties = new Map<
@@ -67,8 +70,41 @@ export function broadcastPartyAdBreak(
 }
 
 /**
+ * Broadcasts a newly persisted chat message to all OTHER devices in the party.
+ * Complements `postgres_changes` so messages arrive immediately without waiting on WAL.
+ */
+export function broadcastPartyChatMessage(
+  partyId: string,
+  message: PartyMessage
+): void {
+  const channel = activeParties.get(partyId)?.channel;
+  if (channel) {
+    void channel.send({
+      type: "broadcast",
+      event: "chat_message",
+      payload: message,
+    });
+  }
+}
+
+/**
+ * Notifies other devices in the party that the roster changed (join or rename).
+ */
+export function broadcastPartyRosterChanged(partyId: string): void {
+  const channel = activeParties.get(partyId)?.channel;
+  if (channel) {
+    void channel.send({
+      type: "broadcast",
+      event: "roster_changed",
+      payload: { partyId },
+    });
+  }
+}
+
+/**
  * Subscribes a user to a single private Supabase Realtime channel per party:
- * - Broadcast (self: false) for low-latency Unity gameplay events and ad breaks
+ * - Explicitly sets the Realtime JWT via `setAuth()` before subscribing (required for `private: true`)
+ * - Broadcast (self: false) for low-latency Unity gameplay events, ad breaks, chat, and roster updates
  * - Presence for live online/offline roster tracking
  * - Postgres Changes for party state, members, scores, and chat
  *
@@ -87,6 +123,7 @@ export function subscribeToPartyRealtime(
 
   const topic = `party:${partyId}`;
   let hasSubscribedOnce = false;
+  let disposed = false;
 
   const channel = supabase.channel(topic, {
     config: {
@@ -125,6 +162,17 @@ export function subscribeToPartyRealtime(
     .on("broadcast", { event: "ad_break" }, ({ payload }) => {
       const placement = (payload as { placement?: string })?.placement || "midgame";
       handlers.onAdBreakTriggered?.(placement);
+    })
+    .on("broadcast", { event: "chat_message" }, ({ payload }) => {
+      const msg = payload as PartyMessage | undefined;
+      if (msg && msg.id && msg.party_id === partyId) {
+        handlers.onChatMessage?.(msg);
+      } else {
+        handlers.onMessagesChanged?.();
+      }
+    })
+    .on("broadcast", { event: "roster_changed" }, () => {
+      handlers.onMembersChanged?.(extractOnlineIds());
     })
     .on("presence", { event: "sync" }, () => {
       handlers.onMembersChanged?.(extractOnlineIds());
@@ -182,16 +230,54 @@ export function subscribeToPartyRealtime(
       () => {
         handlers.onMessagesChanged?.();
       }
-    )
-    .subscribe(async (status) => {
+    );
+
+  // Keep Realtime's JWT in sync with auth token refreshes
+  const {
+    data: { subscription: authSubscription },
+  } = supabase.auth.onAuthStateChange((_event, session) => {
+    if (session?.access_token) {
+      void supabase.realtime.setAuth(session.access_token);
+    }
+  });
+
+  // Private channels require Realtime auth to be set BEFORE subscribing
+  void (async () => {
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (disposed) return;
+      if (session?.access_token) {
+        await supabase.realtime.setAuth(session.access_token);
+      }
+    } catch (err) {
+      console.warn("[realtime] Failed to set auth token:", err);
+    }
+
+    if (disposed) return;
+
+    channel.subscribe(async (status, err) => {
+      if (disposed) return;
       if (status !== "SUBSCRIBED") {
         events.disconnected();
+        handlers.onConnectionChange?.(false);
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          console.warn(`[realtime] Channel ${topic} status=${status}`, err ?? "");
+        }
       } else {
         events.connected();
+        handlers.onConnectionChange?.(true);
         await channel.track({
           userId: user.id,
           username: user.username,
           onlineAt: new Date().toISOString(),
+        });
+        // Announce our presence to peers already in the room
+        void channel.send({
+          type: "broadcast",
+          event: "roster_changed",
+          payload: { partyId },
         });
         if (hasSubscribedOnce) {
           handlers.onReconnected?.();
@@ -199,8 +285,11 @@ export function subscribeToPartyRealtime(
         hasSubscribedOnce = true;
       }
     });
+  })();
 
   return () => {
+    disposed = true;
+    authSubscription.unsubscribe();
     events.stop();
     if (activeParties.get(partyId)?.channel === channel) {
       activeParties.delete(partyId);

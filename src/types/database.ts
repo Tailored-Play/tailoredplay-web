@@ -155,6 +155,8 @@ export interface Party {
   voice_provider_type: VoiceProviderType;
   voice_room_url: string | null;
   created_at: string;
+  /** Last time the party was updated, joined, chatted in, or scored. Added in migration 010. */
+  last_activity_at?: string;
 }
 
 export interface PartyMember {

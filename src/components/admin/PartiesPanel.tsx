@@ -3,7 +3,11 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { formatDate } from "@/lib/i18n";
-import { getAllParties, updatePartyState } from "@/lib/store/platform-store";
+import {
+  cleanupInactiveParties,
+  getAllParties,
+  updatePartyState,
+} from "@/lib/store/platform-store";
 import { Party } from "@/types/database";
 
 const SHOWN = 50;
@@ -13,10 +17,12 @@ const STATUS: Record<string, string> = {
   leaderboard: "Seeing the standings",
 };
 
-/** Recent parties, and a way to give one of them no ads. */
+/** Recent parties, ad overrides, and manual inactive-party cleanup. */
 export function PartiesPanel() {
   const [parties, setParties] = useState<Party[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [cleanupNotice, setCleanupNotice] = useState<string | null>(null);
+  const [isCleaning, setIsCleaning] = useState(false);
 
   const load = useCallback(async () => setParties(await getAllParties()), []);
   useEffect(() => {
@@ -36,10 +42,45 @@ export function PartiesPanel() {
     }
   };
 
+  const handleCleanup = async () => {
+    setIsCleaning(true);
+    setError(null);
+    setCleanupNotice(null);
+    try {
+      const removed = await cleanupInactiveParties();
+      setCleanupNotice(
+        removed === 0
+          ? "No inactive parties needed removal."
+          : `Removed ${removed} inactive ${removed === 1 ? "party" : "parties"}.`
+      );
+      await load();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setIsCleaning(false);
+    }
+  };
+
   return (
     <section aria-labelledby="parties-title">
-      <h2 id="parties-title" className="text-3xl">Parties</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 id="parties-title" className="text-3xl">Parties</h2>
+          <p className="mt-1 text-sm text-ink-soft">
+            Inactive parties are deleted automatically after 1 month (2 months for monthly or frequent payers).
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={isCleaning}
+          onClick={() => void handleCleanup()}
+          className="btn btn-small"
+        >
+          {isCleaning ? "Cleaning..." : "Delete inactive parties now"}
+        </button>
+      </div>
       {error && <p role="alert" className="error-text mt-2">{error}</p>}
+      {cleanupNotice && <p role="status" className="mt-2 font-semibold text-leaf">{cleanupNotice}</p>}
       {parties?.length === 0 && <p className="card mt-4">Nobody has hosted a party yet.</p>}
       <ul className="mt-4 divide-y-2 divide-line rounded-3xl bg-surface px-5">
         {parties?.slice(0, SHOWN).map((party) => (
@@ -50,6 +91,9 @@ export function PartiesPanel() {
               </Link>
               <span className="block text-ink-soft">
                 {STATUS[party.status] ?? party.status}, {formatDate(party.created_at, "en")}
+                {party.last_activity_at && (
+                  <> · last active {formatDate(party.last_activity_at, "en")}</>
+                )}
               </span>
             </span>
             <label className="flex min-h-11 items-center gap-2">

@@ -19,7 +19,11 @@ import {
   updateMonetizationSettings,
   updatePartyState,
 } from "@/lib/store/platform-store";
-import { subscribeToPartyRealtime } from "@/lib/realtime/party-channel";
+import {
+  broadcastPartyChatMessage,
+  broadcastPartyRosterChanged,
+  subscribeToPartyRealtime,
+} from "@/lib/realtime/party-channel";
 import { resolvePartyAdFreeStatus } from "@/lib/identity";
 import {
   Game,
@@ -62,6 +66,7 @@ export default function PartyRoomPage() {
   const [notFound, setNotFound] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string> | null>(null);
+  const [isRealtimeConnected, setIsRealtimeConnected] = useState(false);
 
   const [isStarting, setIsStarting] = useState(false);
   const [mutedRound, setMutedRound] = useState<number | null>(null);
@@ -146,13 +151,17 @@ export default function PartyRoomPage() {
   useEffect(() => {
     if (!party?.id || !profileId) return;
     const activePartyId = party.id;
-    const handleBeforeUnload = () => {
-      void markMemberDisconnected(activePartyId, profileId);
+    const handlePageHide = () => {
+      if (joinedPartyIdRef.current === activePartyId) {
+        void markMemberDisconnected(activePartyId, profileId);
+      }
     };
-    window.addEventListener("beforeunload", handleBeforeUnload);
+    window.addEventListener("pagehide", handlePageHide);
     return () => {
-      window.removeEventListener("beforeunload", handleBeforeUnload);
-      void markMemberDisconnected(activePartyId, profileId);
+      window.removeEventListener("pagehide", handlePageHide);
+      if (joinedPartyIdRef.current === activePartyId) {
+        void markMemberDisconnected(activePartyId, profileId);
+      }
     };
   }, [party?.id, profileId]);
 
@@ -183,6 +192,14 @@ export default function PartyRoomPage() {
             .then(setMessages)
             .catch(() => {});
         },
+        onChatMessage: (incoming) => {
+          setMessages((prev) =>
+            prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]
+          );
+        },
+        onConnectionChange: (connected) => {
+          setIsRealtimeConnected(connected);
+        },
         onUnityEvent: (payload) => {
           window.dispatchEvent(
             new CustomEvent("TailoredRealtimePartyEvent", {
@@ -208,13 +225,46 @@ export default function PartyRoomPage() {
     );
 
     return () => {
+      setIsRealtimeConnected(false);
       unsubscribe?.();
     };
   }, [party?.id, profileId, loadPartyData]);
 
+  // Fallback sync when Realtime is unavailable (e.g. corporate firewall) or when tab returns to foreground
+  useEffect(() => {
+    if (!party?.id || !profileId) return;
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void loadPartyData();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    let timer: ReturnType<typeof setInterval> | undefined;
+    if (!isRealtimeConnected) {
+      timer = setInterval(() => {
+        if (document.visibilityState === "visible") {
+          void Promise.all([
+            getPartyMembersWithProfiles(party.id).then(setMembers),
+            getPartyMessages(party.id).then(setMessages),
+          ]).catch(() => {});
+        }
+      }, 6000);
+    }
+
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibility);
+      if (timer) clearInterval(timer);
+    };
+  }, [party?.id, profileId, isRealtimeConnected, loadPartyData]);
+
   // Subscribe to Realtime updates — ignore gameplay events (routed directly to Unity)
   useEffect(() => {
     const unsub = subscribeToPlatformEvents((packet) => {
+      // Never query private party tables before the user session has joined
+      if (!profileRef.current || !joinedPartyIdRef.current) {
+        return;
+      }
       if (
         packet.type === "UNITY_CUSTOM_EVENT" ||
         packet.type === "PARTY_AD_BREAK_TRIGGERED"
@@ -239,11 +289,12 @@ export default function PartyRoomPage() {
     return unsub;
   }, [loadPartyData]);
 
+  // Include anyone marked connected in the DB OR actively present in Realtime so a
+  // single-client Presence state never hides other connected members.
   const activeMembers = useMemo(() => {
-    if (!onlineUserIds || onlineUserIds.size === 0) {
-      return members.filter((m) => m.is_connected !== false);
-    }
-    return members.filter((m) => onlineUserIds.has(m.user_id));
+    return members.filter(
+      (m) => m.is_connected !== false || Boolean(onlineUserIds?.has(m.user_id))
+    );
   }, [members, onlineUserIds]);
 
   const isHost = Boolean(party && profile && party.host_id === profile.id);
@@ -291,6 +342,7 @@ export default function PartyRoomPage() {
   const handleNameSaved = async () => {
     if (!profileRef.current) return;
     await joinPartyByInviteCode(inviteCode, profileRef.current).catch(() => {});
+    if (party) broadcastPartyRosterChanged(party.id);
     await loadPartyData();
   };
 
@@ -391,12 +443,16 @@ export default function PartyRoomPage() {
 
   const handleSendMessage = async (content: string) => {
     if (!party || !profile) return;
-    await sendPartyMessage({
+    const saved = await sendPartyMessage({
       partyId: party.id,
       userId: profile.id,
       content,
     });
-    await loadPartyData();
+    const withProfile: PartyMessage = { ...saved, profile };
+    setMessages((prev) =>
+      prev.some((m) => m.id === withProfile.id) ? prev : [...prev, withProfile]
+    );
+    broadcastPartyChatMessage(party.id, withProfile);
   };
 
   if (notFound || (loadError && !party)) {
@@ -562,6 +618,7 @@ export default function PartyRoomPage() {
             <PlayerList
               party={party}
               members={activeMembers}
+              onlineUserIds={onlineUserIds}
               currentUserId={profile.id}
               isHost={isHost}
               onNameSaved={handleNameSaved}

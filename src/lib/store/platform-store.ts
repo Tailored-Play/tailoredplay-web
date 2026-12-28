@@ -820,6 +820,48 @@ export async function getAllParties(): Promise<Party[]> {
   return readLocal<Party[]>(STORAGE_KEYS.PARTIES, []);
 }
 
+export async function cleanupInactiveParties(): Promise<number> {
+  const supabase = getSupabaseBrowserClient();
+  if (supabase) {
+    const { data, error } = await supabase.rpc("admin_cleanup_inactive_parties");
+    if (error) {
+      throw new Error(`Failed to clean up inactive parties: ${error.message}`);
+    }
+    return typeof data === "number" ? data : 0;
+  }
+
+  const parties = readLocal<Party[]>(STORAGE_KEYS.PARTIES, []);
+  const cutoffMs = Date.now() - 30 * 24 * 60 * 60 * 1000;
+  const kept = parties.filter((p) => {
+    const ts = new Date(p.last_activity_at || p.created_at).getTime();
+    return Number.isNaN(ts) || ts >= cutoffMs;
+  });
+  const deleted = parties.length - kept.length;
+  if (deleted > 0) {
+    const keptIds = new Set(kept.map((p) => p.id));
+    writeLocal(STORAGE_KEYS.PARTIES, kept);
+    writeLocal(
+      STORAGE_KEYS.PARTY_MEMBERS,
+      readLocal<PartyMember[]>(STORAGE_KEYS.PARTY_MEMBERS, []).filter((m) =>
+        keptIds.has(m.party_id)
+      )
+    );
+    writeLocal(
+      STORAGE_KEYS.MESSAGES,
+      readLocal<PartyMessage[]>(STORAGE_KEYS.MESSAGES, []).filter((m) =>
+        keptIds.has(m.party_id)
+      )
+    );
+    writeLocal(
+      STORAGE_KEYS.SCORES,
+      readLocal<ScoreEntry[]>(STORAGE_KEYS.SCORES, []).filter((s) =>
+        keptIds.has(s.party_id)
+      )
+    );
+  }
+  return deleted;
+}
+
 export async function joinPartyAsMember(
   party: Party,
   profile: Profile
