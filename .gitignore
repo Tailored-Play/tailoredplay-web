@@ -48,6 +48,11 @@ next-env.d.ts
 # Unity web builds, exported from the game projects
 /public/builds/*/Build.*
 /public/builds/*/WebGL_Temp.*
+# and what the loader uploads on a developer's machine, one folder per version
+/public/builds/*/[0-9]*/
+/public/builds/*/agent-*/
+/public/builds/*/images/
+.pulled.json
 
 # copies of real data, never commit
 /supabase/backups/

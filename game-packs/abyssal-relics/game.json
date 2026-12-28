@@ -1,0 +1,40 @@
+{
+  "slug": "abyssal-relics",
+  "title": "Abyssal Relics",
+  "tagline": "One air supply, one vault, too much treasure.",
+  "description": "Dive together, grab relics and get back to the submarine before the shared air runs out. Every relic you carry makes the way back harder.",
+  "how_to_play": [
+    "Play a card to choose how deep you dive.",
+    "Grab the relic on your ledge, or leave it.",
+    "Everything you carry uses more of the shared air.",
+    "Get back to the submarine before the air runs out to keep your relics."
+  ],
+  "es": {
+    "tagline": "Un solo tanque de aire, una bóveda y demasiados tesoros.",
+    "description": "Buceen juntos, agarren reliquias y vuelvan al submarino antes de que se acabe el aire compartido. Cada reliquia que cargás hace más difícil la vuelta.",
+    "how_to_play": [
+      "Jugá una carta para elegir cuánto bajás.",
+      "Agarrá la reliquia de tu cornisa o dejala.",
+      "Todo lo que cargás gasta más aire del grupo.",
+      "Volvé al submarino antes de que se acabe el aire para quedarte con tus reliquias."
+    ]
+  },
+  "tags": ["cards", "tense", "push-your-luck"],
+  "min_players": 2,
+  "max_players": 6,
+  "ideal_duration_mins": 10,
+  "min_age": 10,
+  "best_age_from": 10,
+  "best_age_to": 99,
+  "experience": 1,
+  "play_style": "competitive",
+  "needs_mute": false,
+  "chat_rules": [],
+  "accent_color": "#ff5c7a",
+  "cover": "/art/abyssal-relics-cover.webp",
+  "pictures": ["/art/abyssal-relics-1.webp", "/art/abyssal-relics-2.webp", "/art/abyssal-relics-3.webp"],
+  "sync_type": "multiplayer_ngo",
+  "ads_mode": "inherit",
+  "coming_soon": false,
+  "sort_order": 10
+}

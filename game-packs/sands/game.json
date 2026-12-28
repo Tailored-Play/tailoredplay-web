@@ -1,0 +1,40 @@
+{
+  "slug": "sands",
+  "title": "Sands of Time",
+  "tagline": "Five needles, 54 cards, four minutes.",
+  "description": "Keep five drifting needles away from the red ends. Take turns playing cards that turn them around, and get through the whole deck together before time runs out.",
+  "how_to_play": [
+    "Five needles drift along their rails. If one touches a red end, everybody loses.",
+    "On your turn, play a card to turn around the needles that share its symbols.",
+    "Turn a needle at the last moment to charge the Super Gust, which slows everything down.",
+    "Play all 54 cards within 4 minutes to win."
+  ],
+  "es": {
+    "tagline": "Cinco agujas, 54 cartas, cuatro minutos.",
+    "description": "Mantengan cinco agujas lejos de los extremos rojos. Jueguen por turnos cartas que las hacen girar y terminen todo el mazo juntos antes de que se acabe el tiempo.",
+    "how_to_play": [
+      "Cinco agujas avanzan por sus rieles. Si una toca un extremo rojo, pierden todos.",
+      "En tu turno, jugá una carta para dar vuelta las agujas que comparten sus símbolos.",
+      "Da vuelta una aguja en el último momento para cargar la Súper Ráfaga, que frena todo.",
+      "Jueguen las 54 cartas en 4 minutos para ganar."
+    ]
+  },
+  "tags": ["cards", "tense", "react-fast", "quick-break"],
+  "min_players": 2,
+  "max_players": 8,
+  "ideal_duration_mins": 5,
+  "min_age": 10,
+  "best_age_from": 10,
+  "best_age_to": 99,
+  "experience": 1,
+  "play_style": "cooperative",
+  "needs_mute": false,
+  "chat_rules": [],
+  "accent_color": "#ecc870",
+  "cover": "/art/sands-cover.webp",
+  "pictures": [],
+  "sync_type": "multiplayer_ngo",
+  "ads_mode": "inherit",
+  "coming_soon": true,
+  "sort_order": 30
+}

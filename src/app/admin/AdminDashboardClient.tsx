@@ -7,10 +7,12 @@ import { OrdersPanel } from "@/components/admin/OrdersPanel";
 import { PartiesPanel } from "@/components/admin/PartiesPanel";
 import { PassesPanel } from "@/components/admin/PassesPanel";
 import { PlanSettings } from "@/components/admin/PlanSettings";
+import { TagsPanel } from "@/components/admin/TagsPanel";
 import { useAuth } from "@/providers/AuthProvider";
 
 const TABS = {
   games: "Games",
+  tags: "Tags",
   people: "Codes and people",
   orders: "Purchases and refunds",
   settings: "Prices and ads",
@@ -30,6 +32,7 @@ export default function AdminDashboardClient() {
           <button
             key={id}
             type="button"
+            data-leaves={tab !== id || undefined}
             aria-current={tab === id ? "page" : undefined}
             onClick={() => setTab(id)}
             className={`btn btn-small ${tab === id ? "btn-ink" : ""}`}
@@ -39,6 +42,7 @@ export default function AdminDashboardClient() {
         ))}
       </nav>
       {tab === "games" && <GamesPanel />}
+      {tab === "tags" && <TagsPanel />}
       {tab === "people" && <PassesPanel onChanged={() => void refreshState()} />}
       {tab === "orders" && <OrdersPanel />}
       {tab === "settings" && (
