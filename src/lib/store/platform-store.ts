@@ -508,7 +508,10 @@ export async function getSavedGroup(userId: string): Promise<unknown> {
 export async function saveGroup(userId: string, group: Group): Promise<void> {
   const result = await getSupabaseBrowserClient()
     ?.from("user_preferences")
-    .upsert({ user_id: userId, party_group: group, updated_at: new Date().toISOString() });
+    .upsert(
+      { user_id: userId, party_group: group, updated_at: new Date().toISOString() },
+      { onConflict: "user_id" }
+    );
   if (result?.error) console.warn("[group]", result.error.message);
 }
 

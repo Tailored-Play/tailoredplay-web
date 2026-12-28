@@ -7,6 +7,7 @@ export default defineConfig({
   worker: defineWorker({
     name: "tailoredplay",
     entrypoint: "vinext/server/fetch-handler",
+    domains: ["tailoredplay.net"],
     compatibilityDate: "2026-12-17",
     assets: {
       htmlHandling: "none",

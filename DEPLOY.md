@@ -27,7 +27,8 @@ vinext, which runs the same Next.js code (`vite.config.mts`, `cloudflare.config.
    The older site stopped working after `002`: it read parties in a way that is now closed.
 2. **R2.** Create the bucket `tailoredplay-builds`, connect a public address
    (a custom domain: the free `r2.dev` address is limited and only for tests), and
-   set `r2-cors.json` with the real site address.
+   put the rules of `r2-cors.json` on the bucket. Its address is
+   `https://builds.tailoredplay.net`, and the site is `https://tailoredplay.net`.
 3. **Build settings.** In `.env.local`, or in the build service: the two public Supabase
    values, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_R2_PUBLIC_URL` and the three
    `NEXT_PUBLIC_SELLER_*` values. They are fixed when

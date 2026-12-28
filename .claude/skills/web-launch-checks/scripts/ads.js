@@ -32,8 +32,10 @@ const FAKE = `window.__ads=[];window.adsbygoogle={push(c){window.__ads.push(c);
     await page.waitForTimeout(1500);
     await page.locator("button", { hasText: "Host a party" }).click();
     await page.waitForURL("**/party/*");
-    await page.waitForTimeout(1500);
-    await page.locator("button", { hasText: "Start for everyone" }).first().dispatchEvent("click");
+    // No game starts with one player
+    const guest = await page.context().newPage();
+    await guest.goto(page.url());
+    await page.locator("button:enabled", { hasText: "Start for everyone" }).first().dispatchEvent("click");
     await page.locator("canvas").waitFor();
     return { page, requests: () => requests };
   };
