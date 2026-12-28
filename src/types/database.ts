@@ -38,10 +38,14 @@ export interface MonetizationSettings {
   plan_lifetime_grants_rewarded_free: boolean;
   party_pass_price_usd: number;
   party_pass_price_ars: number;
+  /** Empty when the pass is not on sale, and in a database without migration 009. */
+  party_pass_sale_price_ars?: number | null;
   pro_monthly_price_usd: number;
   pro_monthly_price_ars: number;
+  pro_monthly_sale_price_ars?: number | null;
   lifetime_price_usd: number;
   lifetime_price_ars: number;
+  lifetime_sale_price_ars?: number | null;
   updated_at: string;
 }
 
@@ -191,8 +195,12 @@ export interface EntitlementLog {
 
 export interface PassQuote {
   plan_type: PlanType;
+  /** People can buy it. A lower price for a while is `sale_price_ars`. */
   on_sale: boolean;
   list_price_ars: number;
+  sale_price_ars?: number | null;
+  /** False when no code was given, or when another discount is at least as good. */
+  code_applies?: boolean;
   percent_off: number;
   amount_ars: number;
   code_plan_type: PlanType | null;

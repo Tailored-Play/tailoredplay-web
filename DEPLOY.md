@@ -19,7 +19,9 @@ vinext, which runs the same Next.js code (`vite.config.mts`, `cloudflare.config.
 
 ## Order
 1. **Database.** The real project has `001` to `008` since 2026-12-28 (copies from
-   before are in `supabase/backups/`, only on Ale's laptop). Ale's account is
+   before are in `supabase/backups/`, only on Ale's laptop). `009_pass_sales.sql` (sale
+   prices for passes) is still to be applied, with Ale's go-ahead. Until then a sale
+   cannot be saved, and everything else works. Ale's account is
    the admin. Another admin signs in once, and then gets the role `admin` in `profiles`.
    The older site stopped working after `002`: it read parties in a way that is now closed.
 2. **R2.** Create the bucket `tailoredplay-builds`, connect a public address

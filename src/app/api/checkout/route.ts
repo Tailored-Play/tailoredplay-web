@@ -42,7 +42,7 @@ export async function POST(req: NextRequest) {
   const isFree = quote.amount_ars === 0;
   if (!isFree) {
     if (process.env.PAYMENTS_ENABLED !== "true") {
-      return fail("Passes are not on sale yet", 404);
+      return fail("Passes cannot be bought yet", 404);
     }
     // A payment needs the webhook secret to be confirmed, and the law asks for
     // the seller's details on the site

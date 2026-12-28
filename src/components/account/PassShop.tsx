@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { SignIn } from "@/components/account/SignIn";
 import { formatArs, useLang } from "@/lib/i18n";
-import { codeErrorText, planTitle, quotePass } from "@/lib/passes";
+import { codeErrorText, percentOff, planTitle, quotePass } from "@/lib/passes";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
 import { useAuth } from "@/providers/AuthProvider";
 import { PassQuote, PlanType } from "@/types/database";
@@ -34,7 +34,8 @@ export function PassShop({
         "Para un evento. Sin publicidad para nadie en tus fiestas durante 24 horas."
       ),
       ars: monetization.party_pass_price_ars,
-      isOnSale: monetization.plan_party_pass_enabled,
+      sale: monetization.party_pass_sale_price_ars,
+      isAvailable: monetization.plan_party_pass_enabled,
     },
     {
       id: "pro_monthly" as const,
@@ -43,7 +44,8 @@ export function PassShop({
         "Para juntarse seguido. 30 días, un solo pago, sin renovación."
       ),
       ars: monetization.pro_monthly_price_ars,
-      isOnSale: monetization.plan_pro_monthly_enabled,
+      sale: monetization.pro_monthly_sale_price_ars,
+      isAvailable: monetization.plan_pro_monthly_enabled,
     },
     {
       id: "lifetime" as const,
@@ -52,10 +54,11 @@ export function PassShop({
         "Sin publicidad en ninguna fiesta que organices."
       ),
       ars: monetization.lifetime_price_ars,
-      isOnSale: monetization.plan_lifetime_enabled,
+      sale: monetization.lifetime_sale_price_ars,
+      isAvailable: monetization.plan_lifetime_enabled,
     },
-    // A code may give a pass that is not on sale
-  ].filter((p) => p.isOnSale || p.id === quote?.code_plan_type);
+    // A code may give a pass that nobody can buy
+  ].filter((p) => p.isAvailable || p.id === quote?.code_plan_type);
 
   const plan = plans.some((p) => p.id === chosenPlan)
     ? chosenPlan
@@ -122,7 +125,7 @@ export function PassShop({
       {plans.length === 0 ? (
         <p className="card">
           {t(
-            "Passes are not on sale yet, and right now nobody sees ads. If someone gave you a code, you can use it here.",
+            "Passes cannot be bought yet, and right now nobody sees ads. If someone gave you a code, you can use it here.",
             "Los pases todavía no están a la venta, y por ahora nadie ve publicidad. Si te dieron un código, podés usarlo acá."
           )}
         </p>
@@ -130,7 +133,12 @@ export function PassShop({
         <div className="grid gap-4 sm:grid-cols-[repeat(auto-fit,minmax(13rem,1fr))]">
           {plans.map((p) => {
             const isSelected = plan === p.id;
-            const isDiscounted = isSelected && isQuoteReady && quote.percent_off > 0;
+            const [list, price] =
+              isSelected && isQuoteReady
+                ? [quote.list_price_ars, quote.amount_ars]
+                : [p.ars, p.sale ?? p.ars];
+            const isDiscounted = price < list;
+            const isSale = isDiscounted && price === p.sale;
             return (
               <button
                 key={p.id}
@@ -141,6 +149,11 @@ export function PassShop({
                   isSelected ? "bg-sun ring-4 ring-ink" : "bg-surface ring-2 ring-line hover:ring-ink-soft"
                 }`}
               >
+                {isSale && (
+                  <span className="mb-2 self-start rounded-lg bg-play px-2 py-0.5 font-bold text-white">
+                    {t("On sale", "Oferta")}
+                  </span>
+                )}
                 <span className="font-display text-xl font-extrabold leading-tight">
                   {planTitle(p.id, t)}
                 </span>
@@ -148,18 +161,14 @@ export function PassShop({
                 <span className="mt-4 font-display text-2xl font-extrabold">
                   {isDiscounted && (
                     <s className="mr-2 text-base font-semibold">
-                      {formatArs(quote.list_price_ars)}
+                      {formatArs(list)}
                     </s>
                   )}
-                  {!isDiscounted
-                    ? formatArs(p.ars)
-                    : quote.amount_ars === 0
-                      ? t("Free", "Gratis")
-                      : formatArs(quote.amount_ars)}
+                  {price === 0 ? t("Free", "Gratis") : formatArs(price)}
                 </span>
-                {isDiscounted && (
+                {percentOff(list, price) > 0 && (
                   <span className="font-semibold">
-                    {quote.percent_off}% {t("off", "de descuento")}
+                    {percentOff(list, price)}% {t("off", "de descuento")}
                   </span>
                 )}
               </button>
@@ -195,6 +204,14 @@ export function PassShop({
         {quote?.code_error && quote.code_error !== "other_pass" && (
           <p role="alert" className="error-text mt-2">
             {codeErrorText(quote.code_error, t)}
+          </p>
+        )}
+        {code && isQuoteReady && !quote.code_error && quote.code_applies === false && (
+          <p role="status" className="mt-2 font-semibold">
+            {t(
+              "The price you see is already as good as this code or better, so the code stays unused.",
+              "El precio que ves ya es igual o mejor que con este código, así que el código queda sin usar."
+            )}
           </p>
         )}
       </form>

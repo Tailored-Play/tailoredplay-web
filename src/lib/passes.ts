@@ -42,6 +42,10 @@ export const codeErrorText = (
     used_up: t("This code has been used up.", "Este código ya se agotó."),
   })[error];
 
+/** How much less a price is, in whole percents and never more than it really is. */
+export const percentOff = (list: number, price: number) =>
+  Math.floor(((list - price) * 100) / list);
+
 export const hasActivePass = (profile: Profile | null) =>
   Boolean(
     profile?.ad_free_until && new Date(profile.ad_free_until) > new Date()

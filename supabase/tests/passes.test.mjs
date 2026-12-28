@@ -201,3 +201,37 @@ test("players cannot list codes, change orders or see other people's", async () 
   assert.equal((await one("select count(*)::int n from pass_orders where status = 'pending' and provider_order_id is null")).n, 1);
   assert.equal((await as(GUEST, "select * from pass_orders")).length, 0);
 });
+
+test("the lowest price applies: sale, code or personal discount", async () => {
+  await as(ADMIN, "update monetization_settings set pro_monthly_sale_price_ars = 20000 where id = 1");
+  await as(ADMIN, `insert into promo_codes (code, percent_off, plan_type) values ('SMALL', 10, null), ('BETTER', 60, null), ('GIFT', 100, 'pro_monthly')`);
+  await db.exec(`delete from user_discounts; insert into user_discounts (user_id, percent_off) values ('${FRIEND}', 40)`);
+
+  const plain = await quote(BUYER, "pro_monthly");
+  assert.deepEqual([plain.list_price_ars, plain.sale_price_ars, plain.amount_ars, plain.percent_off], [29000, 20000, 20000, 31]);
+
+  const small = await quote(BUYER, "pro_monthly", "SMALL");
+  assert.deepEqual([small.amount_ars, small.code_applies, small.code_error], [20000, false, null], "a worse code stays unused");
+  const big = await quote(BUYER, "pro_monthly", "BETTER");
+  assert.equal(big.amount_ars, 11600);
+  assert.equal(big.code_applies, true);
+  assert.equal((await quote(BUYER, "pro_monthly", "GIFT")).amount_ars, 0);
+  assert.equal((await quote(FRIEND, "pro_monthly")).amount_ars, 17400);
+  assert.equal((await quote(BUYER, "pro_monthly", "NOPE")).code_error, "not_found");
+  assert.equal((await quote(BUYER, "party_pass_24h")).sale_price_ars, null);
+
+  await db.exec(`delete from pass_orders where user_id = '${BUYER}' and status = 'pending'`);
+  const o = await order(BUYER, "pro_monthly");
+  assert.deepEqual([Number(o.list_price_ars), Number(o.amount_ars), o.percent_off, o.promo_code_id], [29000, 20000, 31, null]);
+});
+
+test("a sale price is lower than the normal one, and only admins set it", async () => {
+  for (const price of [29000, 30000, 0]) {
+    await assert.rejects(
+      as(ADMIN, `update monetization_settings set pro_monthly_sale_price_ars = ${price} where id = 1`),
+      /monetization_sale_prices_check/
+    );
+  }
+  await as(BUYER, "update monetization_settings set pro_monthly_sale_price_ars = 1").catch(() => {});
+  assert.equal(Number((await one("select pro_monthly_sale_price_ars p from monetization_settings")).p), 20000);
+});
