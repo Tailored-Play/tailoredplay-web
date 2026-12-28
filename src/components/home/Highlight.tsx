@@ -58,7 +58,9 @@ interface HighlightProps {
 /** The picture takes the right half of the page, up to its edge, with the game on a card. */
 export function Highlight({ game, spotlight }: HighlightProps) {
   const { lang, t } = useLang();
-  const tab = spotlight.stop && tabNames(t)[spotlight.stop.key];
+  const label = game?.coming_soon
+    ? t("Coming soon", "Próximamente")
+    : spotlight.stop && tabNames(t)[spotlight.stop.key];
   if (!game) return <div className="min-h-80 bg-stage-glow lg:absolute lg:inset-y-0 lg:left-[47%] lg:right-0" />;
   return (
     <div className="relative flex min-h-96 flex-col justify-end overflow-hidden lg:absolute lg:inset-y-0 lg:left-[47%] lg:right-0 lg:rounded-l-[4rem] lg:shadow-[-14px_0_0_var(--color-stage-glow)]">
@@ -67,7 +69,7 @@ export function Highlight({ game, spotlight }: HighlightProps) {
       </div>
       <div className="relative m-4 flex flex-wrap items-end justify-between gap-3 sm:m-6">
         <div className="w-full max-w-sm rounded-3xl bg-surface p-5">
-          {tab && <p className="font-semibold text-link">{tab}</p>}
+          {label && <p className="font-semibold text-link">{label}</p>}
           <h2 className="mt-1 truncate text-3xl">{game.title}</h2>
           <p className="mb-3 mt-1.5 line-clamp-2 min-h-12 text-ink-soft">
             {gameText(game, lang).tagline || gameText(game, lang).description}

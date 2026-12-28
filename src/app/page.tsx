@@ -32,7 +32,7 @@ export default function HomePage() {
     [isOpen, games, shelf, group]
   );
   const spotlight = useSpotlight(rows);
-  const star = spotlight.stop?.game ?? games?.find((g) => !g.coming_soon) ?? null;
+  const star = spotlight.stop?.game ?? games?.find((g) => !g.coming_soon) ?? games?.[0] ?? null;
 
   const steps = [
     {
