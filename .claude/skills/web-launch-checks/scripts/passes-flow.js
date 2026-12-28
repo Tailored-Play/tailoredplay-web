@@ -38,7 +38,7 @@ const webhook = async (id, secret = process.env.WEBHOOK_SECRET) => {
 };
 
 (async () => {
-  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  const browser = await chromium.launch({ channel: process.env.CHANNEL ?? "chrome", headless: true });
   const open = async () => {
     // The site only allows https connections; the stand-in uses http
     const context = await browser.newContext({ bypassCSP: true, viewport: { width: 1280, height: 900 } });

@@ -22,6 +22,8 @@ Other agents share this checkout, so test a private copy, not `web/` itself.
 | `ads.js` | with a fake Google script: no contact while ads are off, one request per break, the game always continues. Build with `NEXT_PUBLIC_GOOGLE_ADSENSE_CLIENT_ID=ca-pub-test` |
 | `test-realtime.mjs` | live-channel part of `test-supabase.mjs`; `POST /net` loses messages or cuts a player off |
 | `two-devices.js` | host and guest in separate browsers: lost messages, dropped connection, reload, full round. Same setup as `passes-flow.js`, plus the Abyssal Relics build |
+| `game-upload.js` | the admin page uploads a Unity `.zip`; a refused upload keeps the old version. Same setup as `passes-flow.js`, plus the two notes at the top of the file |
+| `fake-r2.mjs` | stand-in for the game file storage, port 3058 |
 | `passes-flow.js` | sign-in, promo codes, payment, refund and the admin page, end to end against stand-ins |
 
 For `passes-flow.js`, run from the copy (it must contain `.claude` and `supabase`):
@@ -29,6 +31,8 @@ For `passes-flow.js`, run from the copy (it must contain `.claude` and `supabase
 2. Build with `NEXT_PUBLIC_SUPABASE_URL=http://localhost:3056 NEXT_PUBLIC_SUPABASE_ANON_KEY=stub`.
 3. Start with those plus `SUPABASE_SERVICE_ROLE_KEY=service-key PAYMENTS_ENABLED=true NEXT_PUBLIC_APP_URL=<address> MERCADOPAGO_ACCESS_TOKEN=stub MERCADOPAGO_WEBHOOK_SECRET=stub` and `NODE_OPTIONS=--require=<path to fake-mercadopago.cjs>`.
 4. Run the script with `BASE` and `WEBHOOK_SECRET=stub`.
+To check the Cloudflare build instead, use `npm run build:cloudflare` and `preview:cloudflare` with the same values in the copy's `.env.local`. It cannot preload `fake-mercadopago.cjs`, so point the address in `src/lib/payments/mercadopago.ts` of the copy at a local server.
+`web/.env.local` holds the real database: never copy it into a test copy. `CHANNEL=msedge` uses Edge where Chrome is missing.
 Stand-ins cannot prove real emails or real Mercado Pago answers. Repeat with test accounts before launch.
 
 For database mode, start the fake backend, then run

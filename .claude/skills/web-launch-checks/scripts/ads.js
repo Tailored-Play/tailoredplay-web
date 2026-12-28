@@ -13,7 +13,7 @@ const FAKE = `window.__ads=[];window.adsbygoogle={push(c){window.__ads.push(c);
   if(c.type==='reward')c.beforeReward(()=>{window.__finishReward=(seen)=>{seen?c.adViewed():c.adDismissed();c.adBreakDone({})}});}};`;
 
 (async () => {
-  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  const browser = await chromium.launch({ channel: process.env.CHANNEL ?? "chrome", headless: true });
   const start = async ({ adsOn, google }) => {
     const page = await (await browser.newContext()).newPage();
     let requests = 0;

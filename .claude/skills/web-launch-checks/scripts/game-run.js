@@ -2,7 +2,7 @@ const { chromium } = require('playwright-core');
 const G=[{id:'11111111-1111-4111-8111-111111111111',slug:'abyssal-relics',title:'Abyssal Relics',description:'x',thumbnail_url:'',min_players:1,max_players:8,ideal_duration_mins:15,sync_type:'synced_singleplayer',r2_base_url:'/builds/abyssal-relics',build_file_prefix:'Build',ads_mode:'inherit',is_published:true,created_at:new Date().toISOString()}];
 const t0=Date.now(), T=()=>((Date.now()-t0)/1e3).toFixed(1)+'s';
 (async()=>{
- const b=await chromium.launch({channel:'chrome',headless:true,args:['--use-angle=d3d11','--enable-gpu','--ignore-gpu-blocklist']});
+ const b=await chromium.launch({channel:process.env.CHANNEL??'chrome',headless:true,args:['--use-angle=d3d11','--enable-gpu','--ignore-gpu-blocklist']});
  const c=await b.newContext({viewport:{width:1366,height:800}});
  await c.addInitScript(g=>{ if(!localStorage.getItem('tp_games_v1')||localStorage.getItem('tp_games_v1')=='[]')localStorage.setItem('tp_games_v1',JSON.stringify(g)); window.__ev=[];window.addEventListener('TailoredUnityEvent',e=>window.__ev.push([Math.round(performance.now()),e.detail.type,e.detail.payload?.eventName||'']));},G);
  const open=async(url,l)=>{const p=await c.newPage();p.on('pageerror',e=>console.log(T(),l,'PAGEERROR',e.message.slice(0,160)));p.on('console',m=>{const s=m.text();if(/Session init|Error|abort|Detach|Unload|exception|Initializing Unity/i.test(s))console.log(T(),l,s.slice(0,170).replace(/\n/g,' '))});await p.goto(url);return p};

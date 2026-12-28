@@ -41,7 +41,7 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|builds/|games/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|wasm|data|br|gz)$).*)",
-  ],
+  // Only these read the session on the server. The browser refreshes its own,
+  // so other pages stay fast and use less of the free hosting allowance.
+  matcher: ["/admin/:path*", "/api/admin/:path*", "/api/checkout", "/api/scores"],
 };

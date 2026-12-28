@@ -1,7 +1,7 @@
 // Measures idle churn in a party, then the cost of one Unity event.
 const { chromium } = require('playwright-core');
 (async()=>{
- const b=await chromium.launch({channel:'chrome',headless:true});
+ const b=await chromium.launch({channel:process.env.CHANNEL??'chrome',headless:true});
  const c=await b.newContext({viewport:{width:1366,height:800}});
  await c.addInitScript(()=>{ window.__w=0;window.__r=0;window.__b=0;
   const s=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){window.__w++;return s.call(this,k,v)};

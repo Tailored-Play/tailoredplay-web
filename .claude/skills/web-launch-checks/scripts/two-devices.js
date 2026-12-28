@@ -1,9 +1,12 @@
 // A host and a guest who share nothing but the database and the live channel:
 // lobby, chat, lost messages, a dropped connection, a full Unity round.
-// Needs test-supabase.mjs, a site built against it, and the Abyssal Relics build.
+// Needs test-supabase.mjs, a site built against it, and a Unity build of the game.
+// GAME picks the game (its folder name); GAME_URL is where its files are.
 const { chromium } = require("playwright-core");
 const BASE = process.env.BASE ?? "http://localhost:3068";
 const SUPA = process.env.SUPA ?? "http://localhost:3056";
+const GAME = process.env.GAME ?? "abyssal-relics";
+const GAME_URL = process.env.GAME_URL ?? `/builds/${GAME}`;
 let failures = 0;
 const pages = [];
 const check = (name, ok, extra = "") => {
@@ -14,9 +17,18 @@ const net = async (body) =>
   (await fetch(`${SUPA}/net`, { method: "POST", body: JSON.stringify(body) })).json();
 
 (async () => {
+  // Only the chosen game is listed
+  await fetch(`${SUPA}/sql`, {
+    method: "POST",
+    body: JSON.stringify({
+      sql: `with hidden as (update games set is_published = false where slug <> '${GAME}')
+        insert into games (slug, title, r2_base_url, is_published) values ('${GAME}', '${GAME}', '${GAME_URL}', true)
+        on conflict (slug) do update set r2_base_url = excluded.r2_base_url, is_published = true`,
+    }),
+  });
   const open = async (name, url) => {
     // Separate browsers, so nothing can travel through shared browser storage
-    const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"] });
+    const browser = await chromium.launch({ channel: process.env.CHANNEL ?? "chrome", headless: true, args: ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"] });
     const context = await browser.newContext({ bypassCSP: true, viewport: { width: 1280, height: 800 } });
     const page = await context.newPage();
     pages.push(page);

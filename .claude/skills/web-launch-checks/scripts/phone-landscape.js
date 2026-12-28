@@ -1,4 +1,4 @@
-const {chromium}=require('playwright-core');(async()=>{const b=await chromium.launch({channel:'chrome',headless:true,args:['--use-angle=d3d11','--enable-gpu','--ignore-gpu-blocklist']});
+const {chromium}=require('playwright-core');(async()=>{const b=await chromium.launch({channel:process.env.CHANNEL??'chrome',headless:true,args:['--use-angle=d3d11','--enable-gpu','--ignore-gpu-blocklist']});
 const c=await b.newContext({viewport:{width:812,height:375},isMobile:true,hasTouch:true,deviceScaleFactor:1});
 const p=await c.newPage();p.on('pageerror',e=>console.log('ERR',e.message.slice(0,150)));
 await p.goto(process.env.BASE+'/');await p.waitForTimeout(1500);

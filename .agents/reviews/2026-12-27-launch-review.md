@@ -89,6 +89,15 @@ D1 passes and ads with promo codes and chosen-user access (see above). D3 agreed
 - **Rerun first:** `passes-flow.js` was last complete before the cross-device change. The rerun after it stopped at the payment step because `WEBHOOK_SECRET` was not set for the script; the nine checks before that passed. `ads.js` has not been rerun in full since its waiting time was raised.
 - **Not in git:** the Abyssal Relics build in `public/builds/abyssal-relics/` (144 MB). Export it again from the game project before running the game checks.
 
+### Progress (2026-12-28, desktop)
+- **Payment check:** `passes-flow.js` passes in full, 16 of 16, both on `next start` and on the Cloudflare build.
+- **Hosting:** the site builds and runs in Cloudflare's local runtime with vinext, which replaced OpenNext as Cloudflare's own recommendation. Steps and limits: `DEPLOY.md`.
+- **N6 done:** every upload gets its own folder (`game-upload.js`).
+- **Found and fixed:** uploads to R2 would have been refused (the checksum of an empty file was signed), the security policy would have blocked games served from R2, and a failed upload was reported as saved.
+- **Live database:** made by the older site, with 20 anonymous users, 7 parties and 2 scores from 2 to 4 November. `004_update_older_database.sql` brings it in line; not applied, waits for Ale.
+- **Two-browser check:** `two-devices.js` passes in full after the reconnect fix, with the Unity 6.7 Brotli build of Sands (18 MB) served from a separate address, on the Cloudflare build. Abyssal Relics and Housemates still need their new builds and the same check.
+- **Still open:** the same check on the real database with two real devices, and a measurement on real Cloudflare.
+
 **Remote `main` is a different line of work.** Ale confirmed on 2026-12-28 that the local version is the real site. It shares no history with the local `main`, and serves the older JavaScript versions of Sands and Housemates with its own Realtime code and a Vercel hosting guide. This review and these fixes use the local `main`, which the main repo points to. Its commit `531a135` is not on the remote. Nothing has been pushed; Ale decides what happens to the remote version.
 
 ### Still not tested

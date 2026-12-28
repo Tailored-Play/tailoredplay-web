@@ -282,6 +282,8 @@ export default function AdminDashboardClient() {
     try {
       // Upload any extracted Unity WebGL files via Presigned R2 URLs (or local dev fallback)
       if (extractedFiles.length > 0) {
+        // Files are cached for a year, so every upload gets its own folder
+        const version = new Date().toISOString().replace(/\D/g, "").slice(0, 14);
         for (let i = 0; i < extractedFiles.length; i++) {
           const item = extractedFiles[i];
           setExtractedFiles((prev) =>
@@ -296,9 +298,11 @@ export default function AdminDashboardClient() {
             body: JSON.stringify({
               slug: slug.trim(),
               fileName: item.targetFileName,
+              version,
             }),
           });
           const presignData = await presignRes.json();
+          if (!presignRes.ok) throw new Error(presignData.error);
 
           if (presignData.mode === "r2_presigned" && presignData.uploadUrl) {
             const putHeaders: Record<string, string> = {
@@ -337,6 +341,7 @@ export default function AdminDashboardClient() {
               body: formData,
             });
             const localData = await localRes.json();
+            if (!localRes.ok) throw new Error(localData.error);
             if (localData.r2BaseUrl) {
               finalBaseUrl = localData.r2BaseUrl;
             }
@@ -373,7 +378,9 @@ export default function AdminDashboardClient() {
       }
     } catch (err) {
       console.error("[Admin] Upload/Save failed:", err);
-      setUploadBanner("Error uploading WebGL build files. Check console.");
+      setUploadBanner(
+        `The game was not saved: ${err instanceof Error ? err.message : "unknown error"}`
+      );
     } finally {
       setIsUploadingZip(false);
     }

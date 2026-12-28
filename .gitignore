@@ -39,3 +39,12 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# cloudflare build
+/dist/
+.vinext/
+.cloudflare/
+
+# Unity web builds, exported from the game projects
+/public/builds/*/Build.*
+/public/builds/*/WebGL_Temp.*

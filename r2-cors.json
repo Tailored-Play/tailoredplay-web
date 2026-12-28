@@ -1,0 +1,8 @@
+[
+  {
+    "AllowedOrigins": ["https://YOUR-SITE-ADDRESS"],
+    "AllowedMethods": ["GET", "HEAD", "PUT"],
+    "AllowedHeaders": ["content-type", "content-encoding", "cache-control"],
+    "MaxAgeSeconds": 86400
+  }
+]

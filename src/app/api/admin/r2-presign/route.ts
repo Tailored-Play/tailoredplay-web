@@ -155,6 +155,8 @@ export async function POST(req: NextRequest) {
 
     const s3 = new S3Client({
       region: "auto",
+      // Otherwise the checksum of an empty file is signed and uploads are refused
+      requestChecksumCalculation: "WHEN_REQUIRED",
       endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
       credentials: {
         accessKeyId,

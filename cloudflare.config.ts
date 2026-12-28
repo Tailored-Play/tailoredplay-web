@@ -1,0 +1,33 @@
+import { bindings, defineConfig, defineWorker } from "cf/config";
+
+// Real payments are switched on here and nowhere else (see DEPLOY.md)
+const arePaymentsOn = process.env.PAYMENTS_ENABLED === "true";
+
+export default defineConfig({
+  worker: defineWorker({
+    name: "tailoredplay",
+    entrypoint: "vinext/server/fetch-handler",
+    compatibilityDate: "2026-12-17",
+    assets: {
+      htmlHandling: "none",
+      notFoundHandling: "none",
+      runWorkerFirst: ["/*", "!/_next/static/*", "!/*/_next/static/*"],
+    },
+    env: {
+      ASSETS: bindings.assets(),
+      PAYMENTS_ENABLED: bindings.text(String(arePaymentsOn)),
+      R2_BUCKET_NAME: bindings.text("tailoredplay-builds"),
+      // Secret values are typed into Cloudflare, never kept in this repository
+      R2_ACCOUNT_ID: bindings.secret(),
+      R2_ACCESS_KEY_ID: bindings.secret(),
+      R2_SECRET_ACCESS_KEY: bindings.secret(),
+      ...(arePaymentsOn
+        ? {
+            SUPABASE_SERVICE_ROLE_KEY: bindings.secret(),
+            MERCADOPAGO_ACCESS_TOKEN: bindings.secret(),
+            MERCADOPAGO_WEBHOOK_SECRET: bindings.secret(),
+          }
+        : {}),
+    },
+  }),
+});

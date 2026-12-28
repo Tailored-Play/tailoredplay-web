@@ -1,4 +1,4 @@
-const {chromium}=require('playwright-core');const axe=require('fs').readFileSync(require.resolve('axe-core/axe.min.js'),'utf8');(async()=>{const b=await chromium.launch({channel:'chrome',headless:true});const c=await b.newContext({viewport:{width:375,height:812}});
+const {chromium}=require('playwright-core');const axe=require('fs').readFileSync(require.resolve('axe-core/axe.min.js'),'utf8');(async()=>{const b=await chromium.launch({channel:process.env.CHANNEL??'chrome',headless:true});const c=await b.newContext({viewport:{width:375,height:812}});
 const p=await c.newPage();const B=process.env.BASE;await p.goto(B+'/');await p.waitForTimeout(1200);
 const run=async l=>{await p.evaluate(axe);const v=await p.evaluate(()=>axe.run().then(r=>r.violations.map(v=>v.id+'('+v.impact+')x'+v.nodes.length+' '+v.nodes[0].html.slice(0,90))));console.log(l,JSON.stringify(v))};
 await p.locator('header button').last().click();await p.waitForTimeout(400);console.log('profile dialog',await p.locator('[role=dialog]').count());await run('profile');await p.keyboard.press('Escape');await p.waitForTimeout(200);console.log('after Escape',await p.locator('[role=dialog]').count());
