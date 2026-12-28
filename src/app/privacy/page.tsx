@@ -31,7 +31,19 @@ export default function PrivacyPage() {
         </section>
 
         <section>
-          <h2 className="text-base font-bold text-white">3. Contact</h2>
+          <h2 className="text-base font-bold text-white">
+            3. Email and purchases
+          </h2>
+          <p className="mt-1.5">
+            Signing in is optional. If you do, we keep your email to recognize
+            your account. Other players cannot see it. If you get a pass, we
+            keep a record of it. Mercado Pago handles the payment and receives
+            your email, and we never see your card details.
+          </p>
+        </section>
+
+        <section>
+          <h2 className="text-base font-bold text-white">4. Contact</h2>
           <p className="mt-1.5">
             For data deletion requests or privacy questions, write to{" "}
             <a

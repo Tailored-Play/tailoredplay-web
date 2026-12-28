@@ -3,15 +3,14 @@
 import React, { useCallback, useEffect, useState } from "react";
 import JSZip from "jszip";
 import Link from "next/link";
+import { PlanSettings } from "@/components/admin/PlanSettings";
+import { PassesPanel } from "@/components/admin/PassesPanel";
 import { useAuth } from "@/providers/AuthProvider";
 import {
   deleteGame,
   getAllParties,
-  getAllProfiles,
   getEntitlementLogs,
   getGames,
-  grantHostEntitlement,
-  revokeHostEntitlement,
   subscribeToPlatformEvents,
   updateMonetizationSettings,
   updatePartyState,
@@ -23,7 +22,6 @@ import {
   Game,
   GameSyncType,
   Party,
-  Profile,
 } from "@/types/database";
 import {
   CheckCircle2,
@@ -39,7 +37,6 @@ import {
   ShieldCheck,
   Sliders,
   Trash2,
-  Users,
 } from "lucide-react";
 
 interface ExtractedBuildFile {
@@ -129,14 +126,12 @@ function classifyUnityZipEntry(entryName: string): {
 
 export default function AdminDashboardClient() {
   const { profile, monetization, refreshState } = useAuth();
-  const [nowMs, setNowMs] = useState<number>(0);
 
   const [activeTab, setActiveTab] = useState<
     "games" | "monetization" | "entitlements"
   >("games");
 
   const [games, setGames] = useState<Game[]>([]);
-  const [profiles, setProfiles] = useState<Profile[]>([]);
   const [parties, setParties] = useState<Party[]>([]);
   const [entitlementLogs, setEntitlementLogs] = useState<EntitlementLog[]>([]);
 
@@ -162,21 +157,18 @@ export default function AdminDashboardClient() {
   const [uploadBanner, setUploadBanner] = useState<string | null>(null);
 
   const loadAdminData = useCallback(async () => {
-    const [g, u, p, logs] = await Promise.all([
+    const [g, p, logs] = await Promise.all([
       getGames(true),
-      getAllProfiles(),
       getAllParties(),
       getEntitlementLogs(),
     ]);
     setGames(g);
-    setProfiles(u);
     setParties(p);
     setEntitlementLogs(logs);
   }, []);
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      setNowMs(Date.now());
       void loadAdminData();
     }, 0);
     const unsub = subscribeToPlatformEvents((packet) => {
@@ -656,7 +648,7 @@ export default function AdminDashboardClient() {
                         <span className="font-mono font-bold text-white">
                           {f.targetFileName}
                         </span>
-                        <span className="ml-2 text-slate-500">
+                        <span className="ml-2 text-slate-400">
                           ({(f.sizeBytes / (1024 * 1024)).toFixed(2)} MB)
                         </span>
                       </div>
@@ -902,239 +894,7 @@ export default function AdminDashboardClient() {
             </div>
           </div>
 
-          {/* One-Time vs Periodical Host Payment Plans */}
-          <div className="rounded-3xl border border-slate-800 bg-slate-900/90 p-6">
-            <h2 className="flex items-center gap-2 text-base font-bold text-white">
-              <Crown className="h-4 w-4 text-amber-400" />
-              <span>One-Time vs. Periodical Host Payment Models</span>
-            </h2>
-            <p className="mt-1 text-xs text-slate-400">
-              Toggle which checkout options are offered to Party Hosts (one-time
-              24h event pass, recurring monthly subscription, or one-time
-              lifetime unlock).
-            </p>
-
-            <div className="mt-5 space-y-4">
-              {/* Plan 1: 24h Party Pass */}
-              <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <span className="text-xs font-bold text-white">
-                      1. 24-Hour Party Pass (One-Time Event Payment)
-                    </span>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={monetization.plan_party_pass_enabled}
-                    onChange={async (e) => {
-                      await updateMonetizationSettings({
-                        plan_party_pass_enabled: e.target.checked,
-                      });
-                      await refreshState();
-                    }}
-                    className="h-4 w-4 accent-amber-400"
-                  />
-                </div>
-                <div className="mt-3 grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[10px] text-slate-400">
-                      USD Price (Lemon Squeezy)
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={monetization.party_pass_price_usd}
-                      onChange={async (e) => {
-                        await updateMonetizationSettings({
-                          party_pass_price_usd: Number(e.target.value),
-                        });
-                        await refreshState();
-                      }}
-                      className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] text-slate-400">
-                      ARS Price (Mercado Pago)
-                    </label>
-                    <input
-                      type="number"
-                      value={monetization.party_pass_price_ars}
-                      onChange={async (e) => {
-                        await updateMonetizationSettings({
-                          party_pass_price_ars: Number(e.target.value),
-                        });
-                        await refreshState();
-                      }}
-                      className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
-                    />
-                  </div>
-                </div>
-                <div className="mt-2.5">
-                  <label className="flex cursor-pointer items-center gap-2 text-[11px] text-slate-300">
-                    <input
-                      type="checkbox"
-                      checked={monetization.plan_party_pass_grants_rewarded_free}
-                      onChange={async (e) => {
-                        await updateMonetizationSettings({
-                          plan_party_pass_grants_rewarded_free: e.target.checked,
-                        });
-                        await refreshState();
-                      }}
-                      className="h-3.5 w-3.5 rounded accent-amber-400"
-                    />
-                    <span>Include Instant Rewarded Ad VIP Bypass (`isRewardedAdFree`)</span>
-                  </label>
-                </div>
-              </div>
-
-              {/* Plan 2: Pro Monthly */}
-              <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <span className="text-xs font-bold text-white">
-                      2. Corporate Host Pro (Periodical Monthly Subscription)
-                    </span>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={monetization.plan_pro_monthly_enabled}
-                    onChange={async (e) => {
-                      await updateMonetizationSettings({
-                        plan_pro_monthly_enabled: e.target.checked,
-                      });
-                      await refreshState();
-                    }}
-                    className="h-4 w-4 accent-amber-400"
-                  />
-                </div>
-                <div className="mt-3 grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[10px] text-slate-400">
-                      USD / Month
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={monetization.pro_monthly_price_usd}
-                      onChange={async (e) => {
-                        await updateMonetizationSettings({
-                          pro_monthly_price_usd: Number(e.target.value),
-                        });
-                        await refreshState();
-                      }}
-                      className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] text-slate-400">
-                      ARS / Month
-                    </label>
-                    <input
-                      type="number"
-                      value={monetization.pro_monthly_price_ars}
-                      onChange={async (e) => {
-                        await updateMonetizationSettings({
-                          pro_monthly_price_ars: Number(e.target.value),
-                        });
-                        await refreshState();
-                      }}
-                      className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
-                    />
-                  </div>
-                </div>
-                <div className="mt-2.5">
-                  <label className="flex cursor-pointer items-center gap-2 text-[11px] text-slate-300">
-                    <input
-                      type="checkbox"
-                      checked={monetization.plan_pro_monthly_grants_rewarded_free}
-                      onChange={async (e) => {
-                        await updateMonetizationSettings({
-                          plan_pro_monthly_grants_rewarded_free: e.target.checked,
-                        });
-                        await refreshState();
-                      }}
-                      className="h-3.5 w-3.5 rounded accent-amber-400"
-                    />
-                    <span>Include Instant Rewarded Ad VIP Bypass (`isRewardedAdFree`)</span>
-                  </label>
-                </div>
-              </div>
-
-              {/* Plan 3: Lifetime Unlock */}
-              <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <span className="text-xs font-bold text-white">
-                      3. Lifetime Host Unlock (One-Time Permanent)
-                    </span>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={monetization.plan_lifetime_enabled}
-                    onChange={async (e) => {
-                      await updateMonetizationSettings({
-                        plan_lifetime_enabled: e.target.checked,
-                      });
-                      await refreshState();
-                    }}
-                    className="h-4 w-4 accent-amber-400"
-                  />
-                </div>
-                <div className="mt-3 grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[10px] text-slate-400">
-                      USD Price
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={monetization.lifetime_price_usd}
-                      onChange={async (e) => {
-                        await updateMonetizationSettings({
-                          lifetime_price_usd: Number(e.target.value),
-                        });
-                        await refreshState();
-                      }}
-                      className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] text-slate-400">
-                      ARS Price
-                    </label>
-                    <input
-                      type="number"
-                      value={monetization.lifetime_price_ars}
-                      onChange={async (e) => {
-                        await updateMonetizationSettings({
-                          lifetime_price_ars: Number(e.target.value),
-                        });
-                        await refreshState();
-                      }}
-                      className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
-                    />
-                  </div>
-                </div>
-                <div className="mt-2.5">
-                  <label className="flex cursor-pointer items-center gap-2 text-[11px] text-slate-300">
-                    <input
-                      type="checkbox"
-                      checked={monetization.plan_lifetime_grants_rewarded_free}
-                      onChange={async (e) => {
-                        await updateMonetizationSettings({
-                          plan_lifetime_grants_rewarded_free: e.target.checked,
-                        });
-                        await refreshState();
-                      }}
-                      className="h-3.5 w-3.5 rounded accent-amber-400"
-                    />
-                    <span>Include Instant Rewarded Ad VIP Bypass (`isRewardedAdFree`)</span>
-                  </label>
-                </div>
-              </div>
-            </div>
-          </div>
+          <PlanSettings monetization={monetization} onSaved={refreshState} />
         </div>
       )}
 
@@ -1143,105 +903,8 @@ export default function AdminDashboardClient() {
          ===================================================================== */}
       {activeTab === "entitlements" && (
         <div className="mt-6 grid gap-6 lg:grid-cols-12">
-          {/* Users & 1-Click Host Entitlement Grants */}
-          <div className="rounded-3xl border border-slate-800 bg-slate-900/90 p-6 lg:col-span-7">
-            <h2 className="flex items-center gap-2 text-base font-bold text-white">
-              <Users className="h-4 w-4 text-indigo-400" />
-              <span>Users & 1-Click Host Ad-Free Grants ({profiles.length})</span>
-            </h2>
-            <p className="mt-1 text-xs text-slate-400">
-              Manually grant or revoke 24h Party Pass, Monthly Pro, or Lifetime
-              Ad-Free Host status.
-            </p>
-
-            <div className="mt-4 space-y-2.5">
-              {profiles.map((u) => {
-                const isAdFree =
-                  u.ad_free_until &&
-                  nowMs > 0 &&
-                  new Date(u.ad_free_until).getTime() > nowMs;
-
-                return (
-                  <div
-                    key={u.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-950/70 px-4 py-3 text-xs"
-                  >
-                    <div className="flex items-center gap-3">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={u.avatar_url}
-                        alt={u.username}
-                        className="h-8 w-8 rounded-lg bg-slate-800"
-                      />
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-white">
-                            {u.username}
-                          </span>
-                          <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">
-                            {u.is_anonymous ? "Anon Guest" : u.email || "Linked"}
-                          </span>
-                        </div>
-                        <div className="text-[11px] text-slate-500">
-                          {isAdFree ? (
-                            <span className="font-semibold text-emerald-400">
-                              Ad-Free until{" "}
-                              {new Date(u.ad_free_until!).toLocaleDateString()}
-                            </span>
-                          ) : (
-                            "Standard Free Tier"
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await grantHostEntitlement({
-                            userId: u.id,
-                            planType: "party_pass_24h",
-                          });
-                          await loadAdminData();
-                          await refreshState();
-                        }}
-                        className="rounded-lg border border-amber-500/30 bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold text-amber-300 hover:bg-amber-500/25"
-                      >
-                        +24h Pass
-                      </button>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await grantHostEntitlement({
-                            userId: u.id,
-                            planType: "pro_monthly",
-                          });
-                          await loadAdminData();
-                          await refreshState();
-                        }}
-                        className="rounded-lg border border-indigo-500/30 bg-indigo-500/15 px-2.5 py-1 text-[11px] font-bold text-indigo-300 hover:bg-indigo-500/25"
-                      >
-                        +30d Pro
-                      </button>
-                      {isAdFree && (
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await revokeHostEntitlement(u.id);
-                            await loadAdminData();
-                            await refreshState();
-                          }}
-                          className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-[11px] font-semibold text-rose-300 hover:bg-rose-500/20"
-                        >
-                          Revoke
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+          <div className="lg:col-span-7">
+            <PassesPanel onChanged={loadAdminData} />
           </div>
 
           {/* Active Parties & Per-Party Ad-Free Override */}
@@ -1257,7 +920,7 @@ export default function AdminDashboardClient() {
 
               <div className="mt-4 space-y-2.5">
                 {parties.length === 0 ? (
-                  <p className="rounded-xl border border-slate-800 bg-slate-950 p-4 text-center text-xs text-slate-500">
+                  <p className="rounded-xl border border-slate-800 bg-slate-950 p-4 text-center text-xs text-slate-400">
                     No parties created yet.
                   </p>
                 ) : (
@@ -1347,7 +1010,7 @@ export default function AdminDashboardClient() {
               </h2>
               <div className="mt-3 max-h-48 space-y-2 overflow-y-auto text-xs">
                 {entitlementLogs.length === 0 ? (
-                  <p className="text-slate-500">No entitlement logs yet.</p>
+                  <p className="text-slate-400">No entitlement logs yet.</p>
                 ) : (
                   entitlementLogs.map((log) => (
                     <div
@@ -1362,7 +1025,7 @@ export default function AdminDashboardClient() {
                           via {log.provider}
                         </span>
                       </div>
-                      <span className="text-[10px] text-slate-500">
+                      <span className="text-[10px] text-slate-400">
                         Until {new Date(log.granted_until).toLocaleDateString()}
                       </span>
                     </div>

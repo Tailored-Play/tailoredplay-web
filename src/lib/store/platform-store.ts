@@ -7,7 +7,6 @@ import {
   Party,
   PartyMember,
   PartyMessage,
-  PlanType,
   Profile,
   ScoreEntry,
 } from "@/types/database";
@@ -234,6 +233,16 @@ async function ensureAnonymousOrCurrentProfileImpl(): Promise<Profile> {
         .maybeSingle();
 
       if (existingProfile) {
+        // The database creates new profiles without a picture
+        if (!existingProfile.avatar_url) {
+          existingProfile.avatar_url = generateAvatarUrl(
+            existingProfile.username
+          );
+          await supabase
+            .from("profiles")
+            .update({ avatar_url: existingProfile.avatar_url })
+            .eq("id", userId);
+        }
         return { ...existingProfile, email } as Profile;
       }
 
@@ -320,73 +329,48 @@ export async function updateProfileIdentity(
   return updatedProfile;
 }
 
-export async function upgradeAnonymousAccount(params: {
-  userId: string;
-  email: string;
-  password?: string;
-  username?: string;
-}): Promise<{ profile: Profile | null; error?: string }> {
-  const { userId, email, password, username } = params;
+/**
+ * Sends a sign-in code. A new address is linked to the current guest, so scores
+ * are kept; a known address signs in to the account it belongs to.
+ */
+export async function sendEmailCode(
+  email: string
+): Promise<{ kind: "email_change" | "email"; error?: string }> {
   const supabase = getSupabaseBrowserClient();
-
-  if (supabase) {
-    const { error: authError } = await supabase.auth.updateUser({
-      email,
-      ...(password ? { password } : {}),
-    });
-    if (authError) {
-      return { profile: null, error: authError.message };
-    }
-
-    const updatePayload: Record<string, unknown> = {
-      is_anonymous: false,
-    };
-    if (username) {
-      updatePayload.username = username;
-      updatePayload.avatar_url = generateAvatarUrl(username);
-    }
-
-    const { data } = await supabase
-      .from("profiles")
-      .update(updatePayload)
-      .eq("id", userId)
-      .select("*")
-      .single();
-
-    return { profile: (data as Profile) || null };
+  if (!supabase) {
+    return { kind: "email", error: "Sign-in needs the online version." };
   }
 
-  // Local mode upgrade preserves UUID and all party/score history
-  const profiles = readLocal<Profile[]>(STORAGE_KEYS.PROFILES, []);
-  let updated: Profile | null = null;
-  const next = profiles.map((p) => {
-    if (p.id === userId) {
-      const nextUsername = username?.trim() || p.username;
-      updated = {
-        ...p,
-        is_anonymous: false,
-        email,
-        username: nextUsername,
-        avatar_url: generateAvatarUrl(nextUsername),
-      };
-      return updated;
-    }
-    return p;
+  const linked = await supabase.auth.updateUser({ email });
+  if (!linked.error) return { kind: "email_change" };
+  if (linked.error.code !== "email_exists") {
+    return { kind: "email_change", error: linked.error.message };
+  }
+
+  const { error } = await supabase.auth.signInWithOtp({
+    email,
+    options: { shouldCreateUser: false },
   });
-  writeLocal(STORAGE_KEYS.PROFILES, next);
-  return { profile: updated };
+  return { kind: "email", error: error?.message };
 }
 
-export async function getAllProfiles(): Promise<Profile[]> {
+export async function verifyEmailCode(
+  email: string,
+  token: string,
+  type: "email_change" | "email"
+): Promise<{ error?: string }> {
   const supabase = getSupabaseBrowserClient();
-  if (supabase) {
-    const { data } = await supabase
-      .from("profiles")
-      .select("*")
-      .order("created_at", { ascending: false });
-    if (data && data.length > 0) return data as Profile[];
-  }
-  return readLocal<Profile[]>(STORAGE_KEYS.PROFILES, []);
+  if (!supabase) return { error: "Sign-in needs the online version." };
+
+  const { error } = await supabase.auth.verifyOtp({ email, token, type });
+  if (error) return { error: error.message };
+  // The new session must say that this is no longer a guest
+  await supabase.auth.refreshSession();
+  return {};
+}
+
+export async function signOut(): Promise<void> {
+  await getSupabaseBrowserClient()?.auth.signOut({ scope: "local" });
 }
 
 export async function getProfileById(userId: string): Promise<Profile | null> {
@@ -436,82 +420,16 @@ export async function updateMonetizationSettings(
 
   const supabase = getSupabaseBrowserClient();
   if (supabase) {
-    await supabase.from("monetization_settings").upsert(merged);
+    const { error } = await supabase
+      .from("monetization_settings")
+      .update({ ...updates, updated_at: merged.updated_at })
+      .eq("id", 1)
+      .select("id")
+      .single();
+    if (error) throw new Error(error.message);
   }
   writeLocal(STORAGE_KEYS.MONETIZATION, merged);
   return merged;
-}
-
-export async function grantHostEntitlement(params: {
-  userId: string;
-  planType: PlanType;
-  provider?: "mercadopago" | "lemonsqueezy" | "admin_manual";
-  externalReference?: string;
-}): Promise<Profile | null> {
-  const {
-    userId,
-    planType,
-    provider = "admin_manual",
-    externalReference = `grant_${Date.now()}`,
-  } = params;
-
-  const now = Date.now();
-  let durationMs = 24 * 60 * 60 * 1000; // 24h default
-  if (planType === "pro_monthly") {
-    durationMs = 30 * 24 * 60 * 60 * 1000;
-  } else if (planType === "lifetime") {
-    durationMs = 100 * 365 * 24 * 60 * 60 * 1000; // 100 years
-  }
-
-  const grantedUntil = new Date(now + durationMs).toISOString();
-
-  const monetization = await getMonetizationSettings();
-  let grantsRewardedFree = false;
-  if (planType === "party_pass_24h" && monetization.plan_party_pass_grants_rewarded_free) grantsRewardedFree = true;
-  if (planType === "pro_monthly" && monetization.plan_pro_monthly_grants_rewarded_free) grantsRewardedFree = true;
-  if (planType === "lifetime" && monetization.plan_lifetime_grants_rewarded_free) grantsRewardedFree = true;
-
-  const rewardedUntil = grantsRewardedFree ? grantedUntil : null;
-
-  const logEntry: EntitlementLog = {
-    id:
-      typeof crypto !== "undefined" && crypto.randomUUID
-        ? crypto.randomUUID()
-        : `ent-${Date.now()}`,
-    user_id: userId,
-    provider,
-    plan_type: planType,
-    external_reference: externalReference,
-    granted_until: grantedUntil,
-    created_at: new Date().toISOString(),
-  };
-
-  const supabase = getSupabaseBrowserClient();
-  if (supabase) {
-    await supabase.from("entitlement_logs").insert(logEntry);
-  }
-
-  const existingLogs = readLocal<EntitlementLog[]>(
-    STORAGE_KEYS.ENTITLEMENTS,
-    []
-  );
-  writeLocal(STORAGE_KEYS.ENTITLEMENTS, [logEntry, ...existingLogs]);
-
-  return updateProfileIdentity(userId, {
-    ad_free_until: grantedUntil,
-    active_plan_type: planType,
-    rewarded_ad_free_until: rewardedUntil,
-  });
-}
-
-export async function revokeHostEntitlement(
-  userId: string
-): Promise<Profile | null> {
-  return updateProfileIdentity(userId, {
-    ad_free_until: null,
-    active_plan_type: null,
-    rewarded_ad_free_until: null,
-  });
 }
 
 export async function getEntitlementLogs(): Promise<EntitlementLog[]> {

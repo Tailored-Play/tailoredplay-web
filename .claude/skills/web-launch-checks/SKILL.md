@@ -19,6 +19,15 @@ Other agents share this checkout, so test a private copy, not `web/` itself.
 | `phone-landscape.js` | the game fills a phone held sideways, asks to turn an upright one, and survives turning. Needs the Abyssal Relics build |
 | `api-probes.sh` | unauthenticated upload, path traversal, forged webhooks, headers. Writes a probe file: private copy only |
 | `fake-supabase.js` | fake backend on port 3056 that counts requests (`GET /count`). Applies no RLS, so it proves nothing about security |
+| `ads.js` | with a fake Google script: no contact while ads are off, one request per break, the game always continues. Build with `NEXT_PUBLIC_GOOGLE_ADSENSE_CLIENT_ID=ca-pub-test` |
+| `passes-flow.js` | sign-in, promo codes, payment, refund and the admin page, end to end against stand-ins |
+
+For `passes-flow.js`, run from the copy (it must contain `.claude` and `supabase`):
+1. `node .claude/skills/web-launch-checks/scripts/test-supabase.mjs` (real migrations and access rules, port 3056)
+2. Build with `NEXT_PUBLIC_SUPABASE_URL=http://localhost:3056 NEXT_PUBLIC_SUPABASE_ANON_KEY=stub`.
+3. Start with those plus `SUPABASE_SERVICE_ROLE_KEY=service-key PAYMENTS_ENABLED=true NEXT_PUBLIC_APP_URL=<address> MERCADOPAGO_ACCESS_TOKEN=stub MERCADOPAGO_WEBHOOK_SECRET=stub` and `NODE_OPTIONS=--require=<path to fake-mercadopago.cjs>`.
+4. Run the script with `BASE` and `WEBHOOK_SECRET=stub`.
+Stand-ins cannot prove real emails or real Mercado Pago answers. Repeat with test accounts before launch.
 
 For database mode, start the fake backend, then run
 `NEXT_PUBLIC_SUPABASE_URL=http://localhost:3056 NEXT_PUBLIC_SUPABASE_ANON_KEY=stub npx next dev -p 3057` in the copy.

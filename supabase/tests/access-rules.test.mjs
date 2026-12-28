@@ -1,11 +1,7 @@
-// Runs every migration on a throwaway in-memory Postgres and tries things
-// players must not be able to do. Supabase's auth and realtime parts are
-// replaced by minimal stand-ins, so also confirm on a real test project.
+// Tries things players must not be able to do.
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
-import { PGlite } from "@electric-sql/pglite";
-import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
+import { createTestDatabase } from "./test-database.mjs";
 
 const HOST = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const GUEST = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -14,46 +10,11 @@ const PARTY = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const OTHER_PARTY = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 const GAME = "11111111-1111-4111-8111-111111111101";
 
-const db = new PGlite({ extensions: { pgcrypto } });
-
-function as(userId, sql) {
-  return db.transaction(async (tx) => {
-    await tx.exec(`set local role authenticated;
-      set local request.jwt.claim.sub = '${userId}';
-      set local request.jwt.claim.role = 'authenticated';`);
-    return tx.query(sql);
-  });
-}
-const rows = async (userId, sql) => (await as(userId, sql)).rows;
-const one = async (sql) => (await db.query(sql)).rows[0];
+let db, as, asServer, one;
+const rows = (userId, sql) => as(userId, sql);
 
 before(async () => {
-  await db.exec(`
-    create role anon; create role authenticated; create role service_role bypassrls;
-    create schema auth;
-    create table auth.users (id uuid primary key, is_anonymous boolean, raw_user_meta_data jsonb default '{}');
-    create function auth.uid() returns uuid language sql stable as
-      $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-    create function auth.role() returns text language sql stable as
-      $$ select nullif(current_setting('request.jwt.claim.role', true), '') $$;
-    create schema realtime;
-    create table realtime.messages (id bigint generated always as identity, topic text, payload jsonb);
-    alter table realtime.messages enable row level security;
-    grant usage on schema public, auth, realtime to anon, authenticated, service_role;
-    grant all on realtime.messages to authenticated;
-    alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-    alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
-  `);
-  const dir = new URL("../migrations/", import.meta.url);
-  for (const file of readdirSync(dir).sort()) {
-    await db.exec(readFileSync(new URL(file, dir), "utf8"));
-  }
-  for (const id of [HOST, GUEST, OUTSIDER]) {
-    await db.query(
-      `insert into auth.users values ($1, true, '{"role":"admin"}')`,
-      [id]
-    );
-  }
+  ({ db, as, asServer, one } = await createTestDatabase([HOST, GUEST, OUTSIDER]));
 });
 
 test("sign-up data cannot set the admin role", async () => {
@@ -166,10 +127,7 @@ test("a returning guest can rejoin", async () => {
 });
 
 test("the server can grant a pass", async () => {
-  await db.transaction(async (tx) => {
-    await tx.exec("set local role service_role; set local request.jwt.claim.role = 'service_role';");
-    await tx.query(`update profiles set ad_free_until = '2027-02-01' where id = '${HOST}'`);
-  });
+  await asServer(`update profiles set ad_free_until = '2027-02-01' where id = '${HOST}'`);
   assert.ok((await one(`select ad_free_until from profiles where id = '${HOST}'`)).ad_free_until);
 });
 

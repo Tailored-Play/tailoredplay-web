@@ -3,7 +3,7 @@ export type GameSyncType = "multiplayer_ngo" | "synced_singleplayer";
 export type AdsMode = "inherit" | "force_on" | "force_off";
 export type PartyStatus = "lobby" | "in_game" | "leaderboard" | "ended";
 export type PartyMemberRole = "host" | "player";
-export type PaymentProvider = "mercadopago" | "lemonsqueezy" | "admin_manual";
+export type PaymentProvider = "mercadopago" | "promo_code" | "admin_manual";
 export type PlanType = "party_pass_24h" | "pro_monthly" | "lifetime";
 export type VoiceProviderType = "none" | "external_link" | "livekit" | "daily";
 
@@ -116,7 +116,55 @@ export interface EntitlementLog {
   plan_type: PlanType;
   external_reference: string;
   granted_until: string;
+  revoked_at?: string | null;
   created_at: string;
+}
+
+export interface PassQuote {
+  plan_type: PlanType;
+  on_sale: boolean;
+  list_price_ars: number;
+  percent_off: number;
+  amount_ars: number;
+  code_plan_type: PlanType | null;
+  code_error:
+    | "not_found"
+    | "expired"
+    | "other_pass"
+    | "already_used"
+    | "used_up"
+    | null;
+}
+
+export interface PassOrder {
+  id: string;
+  plan_type: PlanType;
+  amount_ars: number;
+  status: "pending" | "paid" | "refunded";
+}
+
+export interface PromoCode {
+  id: string;
+  code: string;
+  percent_off: number;
+  plan_type: PlanType | null;
+  max_uses: number | null;
+  expires_at: string | null;
+  is_active: boolean;
+  note: string;
+  uses: number;
+}
+
+/** A row in the admin people search. */
+export interface Person {
+  id: string;
+  username: string;
+  avatar_url: string;
+  email: string | null;
+  is_anonymous: boolean;
+  ad_free_until: string | null;
+  active_plan_type: PlanType | null;
+  percent_off: number | null;
 }
 
 // =============================================================================

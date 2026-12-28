@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useDialog } from "@/lib/use-dialog";
 import Link from "next/link";
+import { EmailSignIn } from "@/components/account/EmailSignIn";
 import { useAuth } from "@/providers/AuthProvider";
 import { getUserScoreHistory } from "@/lib/store/platform-store";
 import { ScoreEntry } from "@/types/database";
@@ -12,7 +13,6 @@ import {
   Gamepad2,
   History,
   ShieldCheck,
-  Sparkles,
   UserCheck,
   X,
 } from "lucide-react";
@@ -26,14 +26,12 @@ export function Navbar() {
     isLiveSupabase,
     randomizeIdentity,
     updateUsername,
-    upgradeAccount,
+    signOut,
     toggleAdminRole,
   } = useAuth();
 
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
   const [usernameDraft, setUsernameDraft] = useState<string | null>(null);
-  const [emailInput, setEmailInput] = useState("");
-  const [passwordInput, setPasswordInput] = useState("");
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [scoreHistory, setScoreHistory] = useState<ScoreEntry[]>([]);
   const [nowMs, setNowMs] = useState<number>(0);
@@ -69,23 +67,6 @@ export function Navbar() {
     setUsernameDraft(null);
     setStatusMessage("Display name & avatar updated!");
     setTimeout(() => setStatusMessage(null), 2500);
-  };
-
-  const handleUpgradeSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!emailInput.trim()) return;
-    const { error } = await upgradeAccount({
-      email: emailInput.trim(),
-      password: passwordInput || undefined,
-      username: usernameInput.trim() || undefined,
-    });
-    if (error) {
-      setStatusMessage(`Error: ${error}`);
-    } else {
-      setStatusMessage(
-        "Account upgraded! Your guest history & scores are now permanently linked."
-      );
-    }
   };
 
   return (
@@ -193,7 +174,9 @@ export function Navbar() {
                     </div>
                     <span className="hidden text-[10px] text-indigo-400 sm:block">
                       {profile.is_anonymous
-                        ? "Save History / Edit Profile"
+                        ? isLiveSupabase
+                        ? "Sign in / Edit profile"
+                        : "Edit profile"
                         : profile.email || "Account Linked"}
                     </span>
                   </div>
@@ -247,7 +230,7 @@ export function Navbar() {
                   </button>
                 </div>
                 <p className="text-xs text-slate-400">
-                  Guest Player Profile
+                  {profile.is_anonymous ? "Guest" : "Your account"}
                 </p>
               </div>
             </div>
@@ -284,56 +267,29 @@ export function Navbar() {
               </div>
             </form>
 
-            {/* Upgrade Anonymous Guest -> Permanent Account */}
-            {profile.is_anonymous ? (
-              <form
-                onSubmit={handleUpgradeSubmit}
-                className="mt-6 rounded-xl border border-indigo-500/30 bg-indigo-950/20 p-4"
-              >
-                <div className="flex items-center gap-2 text-indigo-300">
-                  <Sparkles className="h-4 w-4" />
-                  <h3 className="text-sm font-bold">
-                    Claim Permanent Account & Keep History
-                  </h3>
-                </div>
-                <p className="mt-1 text-xs text-slate-400">
-                  Link your email to convert this temporary guest identity into
-                  a permanent profile. All your past party scores and badges stay
-                  attached to your UUID.
-                </p>
-                <div className="mt-3 space-y-2.5">
-                  <input
-                    type="email"
-                    required
-                    value={emailInput}
-                    onChange={(e) => setEmailInput(e.target.value)}
-                    placeholder="work.email@company.com"
-                    className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
-                  />
-                  <input
-                    type="password"
-                    value={passwordInput}
-                    onChange={(e) => setPasswordInput(e.target.value)}
-                    placeholder="Choose a password (optional for magic link)"
-                    className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
-                  />
-                  <button
-                    type="submit"
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-indigo-600/25 transition hover:bg-indigo-500"
-                  >
-                    <UserCheck className="h-4 w-4" />
-                    <span>Convert Temp Profile to Permanent Account</span>
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <div className="mt-5 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-300">
-                <UserCheck className="h-4 w-4 shrink-0" />
-                <span>
-                  Permanent account linked to{" "}
-                  <strong>{profile.email || "your credentials"}</strong>.
+            {/* Sign-in */}
+            {!profile.is_anonymous ? (
+              <div className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-300">
+                <span className="flex items-center gap-2">
+                  <UserCheck className="h-4 w-4 shrink-0" />
+                  <span>
+                    Signed in as <strong>{profile.email || "you"}</strong>
+                  </span>
                 </span>
+                <button
+                  type="button"
+                  onClick={signOut}
+                  className="min-h-11 shrink-0 px-2 font-semibold underline hover:text-white"
+                >
+                  Sign out
+                </button>
               </div>
+            ) : (
+              isLiveSupabase && (
+                <div className="mt-6">
+                  <EmailSignIn reason="Keep your name, scores and passes, and use them on other devices." />
+                </div>
+              )
             )}
 
             {/* Recent Score History */}

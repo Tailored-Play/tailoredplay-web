@@ -1,0 +1,234 @@
+// Stand-in Supabase for browser checks: the real migrations and access rules on a
+// throwaway Postgres, with just enough auth and REST. Every email code is 123456.
+// Usage, from web/: node .claude/skills/web-launch-checks/scripts/test-supabase.mjs [port]
+// Listens on this computer only: /sql runs any statement without checks.
+import http from "node:http";
+import crypto from "node:crypto";
+import { createTestDatabase } from "../../../../supabase/tests/test-database.mjs";
+
+const PORT = Number(process.argv[2] ?? 3056);
+const { db } = await createTestDatabase([]);
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+const users = new Map();
+const codes = new Map();
+const id = (name) => `"${String(name).replace(/[^a-z0-9_]/gi, "")}"`;
+
+const publicUser = (u) => ({
+  id: u.id,
+  email: u.email ?? "",
+  is_anonymous: u.is_anonymous,
+  aud: "authenticated",
+  role: "authenticated",
+  app_metadata: {},
+  user_metadata: {},
+  created_at: u.created_at,
+});
+
+const session = (u) => {
+  const exp = Math.floor(Date.now() / 1000) + 3600;
+  const head = b64({ alg: "HS256", typ: "JWT" });
+  const body = b64({
+    sub: u.id,
+    exp,
+    role: "authenticated",
+    is_anonymous: u.is_anonymous,
+  });
+  return {
+    access_token: `${head}.${body}.c2ln`,
+    token_type: "bearer",
+    expires_in: 3600,
+    expires_at: exp,
+    refresh_token: u.id,
+    user: publicUser(u),
+  };
+};
+
+const claims = (req) => {
+  try {
+    const token = req.headers.authorization.split(".")[1];
+    return JSON.parse(Buffer.from(token, "base64url").toString());
+  } catch {
+    return {};
+  }
+};
+
+const query = (req, sql, params = []) =>
+  db.transaction(async (tx) => {
+    const c = claims(req);
+    const isServer = (req.headers.authorization ?? "").endsWith("service-key");
+    const role = isServer ? "service_role" : c.sub ? "authenticated" : "anon";
+    const sub = String(c.sub ?? "").replace(/[^a-f0-9-]/g, "");
+    await tx.exec(
+      `set local role ${role};
+       set local request.jwt.claim.role = '${role}';
+       set local request.jwt.claim.sub = '${sub}';`
+    );
+    return (await tx.query(sql, params)).rows;
+  });
+
+async function auth(req, url, body) {
+  const path = url.pathname.replace("/auth/v1", "");
+  const me = users.get(claims(req).sub);
+  const byEmail = (email) => [...users.values()].find((u) => u.email === email);
+
+  if (path === "/signup") {
+    const u = {
+      id: crypto.randomUUID(),
+      is_anonymous: true,
+      created_at: new Date().toISOString(),
+    };
+    users.set(u.id, u);
+    await db.query(
+      "insert into auth.users (id, is_anonymous) values ($1, true)",
+      [u.id]
+    );
+    return [200, session(u)];
+  }
+  if (path === "/token") return [200, session(users.get(body.refresh_token))];
+  if (path === "/logout") return [204];
+  if (path === "/user" && !me) {
+    return [401, { error_code: "bad_jwt", msg: "no user" }];
+  }
+  if (path === "/user" && req.method === "GET") return [200, publicUser(me)];
+  if (path === "/user") {
+    if (byEmail(body.email)) {
+      return [422, { error_code: "email_exists", msg: "exists" }];
+    }
+    codes.set(body.email, me.id);
+    return [200, publicUser(me)];
+  }
+  if (path === "/otp") {
+    codes.set(body.email, byEmail(body.email)?.id);
+    return [200, {}];
+  }
+  if (path === "/verify") {
+    const u = users.get(codes.get(body.email));
+    if (!u || body.token !== "123456") {
+      return [
+        403,
+        { error_code: "otp_expired", msg: "Token has expired or is invalid" },
+      ];
+    }
+    Object.assign(u, { email: body.email, is_anonymous: false });
+    await db.query(
+      "update auth.users set email = $1, is_anonymous = false where id = $2",
+      [u.email, u.id]
+    );
+    return [200, session(u)];
+  }
+  return [404, {}];
+}
+
+async function rest(req, url, body) {
+  const table = url.pathname.split("/").pop();
+  if (url.pathname.includes("/rpc/")) {
+    const args = Object.entries(body ?? {});
+    const list = args.map(([k], i) => `${id(k)} => $${i + 1}`).join(", ");
+    const rows = await query(
+      req,
+      `select to_jsonb(r) r from ${id(table)}(${list}) r`,
+      args.map(([, v]) => v)
+    );
+    return table === "admin_find_people"
+      ? rows.map((x) => x.r)
+      : (rows[0]?.r ?? null);
+  }
+
+  const params = [];
+  const where = [...url.searchParams]
+    .filter(([k, v]) => /^(eq|neq)\./.test(v) && !k.includes("."))
+    .map(([k, v]) => {
+      params.push(v.slice(v.indexOf(".") + 1));
+      return `${id(k)}::text ${v.startsWith("eq") ? "=" : "<>"} $${params.length}`;
+    });
+  const filter = where.length ? ` where ${where.join(" and ")}` : "";
+  const prefer = req.headers.prefer ?? "";
+  const returning = prefer.includes("representation") ? " returning *" : "";
+
+  if (req.method === "GET") {
+    const select = url.searchParams.get("select") ?? "";
+    const uses = select.includes("pass_orders(count)")
+      ? ` || jsonb_build_object('pass_orders', jsonb_build_array(jsonb_build_object('count',
+          (select count(*) from pass_orders o where o.promo_code_id = t.id and o.status <> 'pending'))))`
+      : "";
+    const rows = await query(
+      req,
+      `select to_jsonb(t)${uses} r from ${id(table)} t${filter}`,
+      params
+    );
+    return rows.map((x) => x.r);
+  }
+  if (req.method === "DELETE") {
+    return query(req, `delete from ${id(table)}${filter}`, params);
+  }
+  if (req.method === "PATCH") {
+    const set = Object.keys(body).map((k) => {
+      params.push(body[k]);
+      return `${id(k)} = $${params.length}`;
+    });
+    return query(
+      req,
+      `update ${id(table)} set ${set.join(", ")}${filter}${returning}`,
+      params
+    );
+  }
+
+  const keyOf = { user_discounts: "user_id", party_members: "party_id,user_id" };
+  const conflict = url.searchParams.get("on_conflict") ?? keyOf[table] ?? "id";
+  const out = [];
+  for (const row of [].concat(body)) {
+    const keys = Object.keys(row);
+    const merge = prefer.includes("merge-duplicates")
+      ? ` on conflict (${conflict.split(",").map(id)}) do update set ${keys.map((k) => `${id(k)} = excluded.${id(k)}`)}`
+      : "";
+    const values = keys.map((_, i) => `$${i + 1}`);
+    out.push(
+      ...(await query(
+        req,
+        `insert into ${id(table)} (${keys.map(id)}) values (${values})${merge}${returning}`,
+        keys.map((k) => row[k])
+      ))
+    );
+  }
+  return out;
+}
+
+http
+  .createServer((req, res) => {
+    let raw = "";
+    req.on("data", (d) => (raw += d));
+    req.on("end", async () => {
+      const url = new URL(req.url, "http://localhost");
+      const send = (status, data) => {
+        res.writeHead(status, {
+          "access-control-allow-origin": "*",
+          "access-control-allow-headers":
+            req.headers["access-control-request-headers"] ?? "*",
+          "access-control-allow-methods": "GET,POST,PUT,PATCH,DELETE",
+          "content-type": "application/json",
+        });
+        res.end(data === undefined ? "" : JSON.stringify(data));
+      };
+      if (req.method === "OPTIONS") return send(200, {});
+      try {
+        const body = raw ? JSON.parse(raw) : undefined;
+        if (url.pathname === "/sql") {
+          return send(200, (await db.query(body.sql)).rows);
+        }
+        if (url.pathname.startsWith("/auth")) {
+          return send(...(await auth(req, url, body)));
+        }
+        if (!url.pathname.startsWith("/rest")) return send(404, {});
+        const data = await rest(req, url, body);
+        if (!(req.headers.accept ?? "").includes("pgrst.object")) {
+          return send(200, data);
+        }
+        return data[0]
+          ? send(200, data[0])
+          : send(406, { code: "PGRST116", message: "0 rows" });
+      } catch (e) {
+        return send(400, { code: e.code ?? "XX000", message: e.message });
+      }
+    });
+  })
+  .listen(PORT, "127.0.0.1", () => console.log(`test Supabase on ${PORT}`));

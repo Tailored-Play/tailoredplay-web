@@ -1078,7 +1078,7 @@ export default function PartyRoomPage() {
         isOpen={isUpgradeModalOpen}
         onClose={() => setIsUpgradeModalOpen(false)}
         hostProfile={hostProfile || profile}
-        partyId={party.id}
+        inviteCode={party.invite_code}
         monetization={monetization}
         onEntitlementGranted={async () => {
           await refreshState();

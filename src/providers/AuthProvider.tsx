@@ -15,7 +15,7 @@ import {
   isSupabaseConfigured,
   subscribeToPlatformEvents,
   updateProfileIdentity,
-  upgradeAnonymousAccount,
+  signOut as signOutOfStore,
 } from "@/lib/store/platform-store";
 import { generateAvatarUrl, generateCorporateUsername } from "@/lib/identity";
 
@@ -27,11 +27,7 @@ interface AuthContextValue {
   refreshState: () => Promise<void>;
   randomizeIdentity: () => Promise<void>;
   updateUsername: (newUsername: string) => Promise<void>;
-  upgradeAccount: (params: {
-    email: string;
-    password?: string;
-    username?: string;
-  }) => Promise<{ error?: string }>;
+  signOut: () => Promise<void>;
   toggleAdminRole: () => Promise<void>;
 }
 
@@ -113,20 +109,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [profile]
   );
 
-  const upgradeAccount = useCallback(
-    async (params: { email: string; password?: string; username?: string }) => {
-      if (!profile) return { error: "No active session" };
-      const res = await upgradeAnonymousAccount({
-        userId: profile.id,
-        ...params,
-      });
-      if (res.profile) {
-        setProfile(res.profile);
-      }
-      return { error: res.error };
-    },
-    [profile]
-  );
+  const signOut = useCallback(async () => {
+    await signOutOfStore();
+    await refreshState();
+  }, [refreshState]);
 
   const toggleAdminRole = useCallback(async () => {
     if (!profile) return;
@@ -145,7 +131,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         refreshState,
         randomizeIdentity,
         updateUsername,
-        upgradeAccount,
+        signOut,
         toggleAdminRole,
       }}
     >

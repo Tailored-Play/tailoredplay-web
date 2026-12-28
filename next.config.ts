@@ -1,5 +1,10 @@
 import type { NextConfig } from "next";
 
+// Google ads load only once an approved AdSense client id is set
+const hasGoogleAds = Boolean(process.env.NEXT_PUBLIC_GOOGLE_ADSENSE_CLIENT_ID);
+const GOOGLE_ADS =
+  "https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net https://*.googletagservices.com https://*.adtrafficquality.google";
+
 const securityHeaders = [
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -12,7 +17,8 @@ const securityHeaders = [
     key: "Content-Security-Policy",
     value: [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:",
+      `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:${hasGoogleAds ? ` ${GOOGLE_ADS}` : ""}`,
+      ...(hasGoogleAds ? [`frame-src 'self' ${GOOGLE_ADS}`] : []),
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https:",
       "font-src 'self' data:",

@@ -1,21 +1,9 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useEffectEvent, useState } from "react";
 import { Crown, Megaphone, Play, ShieldCheck, VolumeX } from "lucide-react";
 
 const IS_DEV = process.env.NODE_ENV === "development";
-
-declare global {
-  interface Window {
-    adBreak?: (config: {
-      type: string;
-      name: string;
-      beforeAd?: () => void;
-      afterAd?: () => void;
-      adBreakDone?: (placementInfo: unknown) => void;
-    }) => void;
-  }
-}
 
 interface WebBannerAdSlotProps {
   isAdFree: boolean;
@@ -99,70 +87,88 @@ export function AdOverlayController({
 
   const isExempt = adKind === "rewarded" ? isRewardedAdFree : isAdFree;
 
+  // The page passes new callbacks on every redraw. An ad break must not restart then.
+  const completeAd = useEffectEvent(() => onAdCompleted());
+  const dismissAd = useEffectEvent(() =>
+    (onAdDismissedEarly ?? onAdCompleted)()
+  );
+
   // Immediately resume/reward if party becomes Ad-Free while overlay is open
   useEffect(() => {
     if (isOpen && isExempt) {
-      onAdCompleted();
+      completeAd();
     }
-  }, [isOpen, isExempt, onAdCompleted]);
+  }, [isOpen, isExempt]);
 
   useEffect(() => {
     if (!isOpen || isExempt) return;
 
-    // Attempt Google H5 Games Ads API (`window.adBreak`) first if present
-    if (typeof window !== "undefined" && typeof window.adBreak === "function") {
-      try {
-        if (adKind === "rewarded") {
-          window.adBreak({
-            type: "reward",
-            name: placement || "rewarded_bonus",
-            adBreakDone: () => {
-              onAdCompleted();
-            },
-          });
-        } else {
-          window.adBreak({
-            type: placement === "preroll" ? "preroll" : "next",
-            name: placement || "midgame_break",
-            adBreakDone: () => {
-              onAdCompleted();
-            },
-          });
-        }
-        return;
-      } catch (err) {
-        console.warn(
-          "[AdOverlayController] H5 adBreak failed or blocked, falling back to House Ad:",
-          err
-        );
-      }
-    }
+    let isFinished = false;
+    let countdown: ReturnType<typeof setInterval> | undefined;
 
-    const startTimer = setTimeout(() => {
+    const finish = (callback: () => void) => {
+      if (isFinished) return;
+      isFinished = true;
+      callback();
+    };
+    const showPlaceholder = () => {
+      if (isFinished || countdown) return;
       setSecondsLeft(durationSeconds);
       setUsingHouseFallback(true);
-    }, 0);
-    const interval = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          return 0;
-        }
-        return prev - 1;
+      countdown = setInterval(
+        () => setSecondsLeft((prev) => Math.max(0, prev - 1)),
+        1000
+      );
+    };
+
+    const adBreak = window.adBreak;
+    // Google may never answer, so the game must not depend on it
+    const noAnswer = setTimeout(showPlaceholder, adBreak ? 5000 : 0);
+    const adStarted = () => clearTimeout(noAnswer);
+
+    if (adBreak && adKind === "rewarded") {
+      adBreak({
+        type: "reward",
+        name: placement || "rewarded_bonus",
+        beforeReward: (showAd: () => void) => {
+          if (isFinished || countdown) return;
+          adStarted();
+          showAd();
+        },
+        adViewed: () => finish(completeAd),
+        adDismissed: () => finish(dismissAd),
+        adBreakDone: () => {
+          adStarted();
+          // No ad was available
+          if (!isFinished) showPlaceholder();
+        },
       });
-    }, 1000);
+    } else if (adBreak) {
+      adBreak({
+        type: placement === "preroll" ? "preroll" : "next",
+        name: placement || "midgame_break",
+        // Google does not accept beforeAd for a preroll
+        ...(placement === "preroll" ? {} : { beforeAd: adStarted }),
+        adBreakDone: () => {
+          adStarted();
+          finish(completeAd);
+        },
+      });
+    }
 
     return () => {
-      clearTimeout(startTimer);
-      clearInterval(interval);
+      isFinished = true;
+      clearTimeout(noAnswer);
+      clearInterval(countdown);
+      setUsingHouseFallback(false);
     };
-  }, [isOpen, isExempt, adKind, placement, durationSeconds, onAdCompleted]);
+  }, [isOpen, isExempt, adKind, placement, durationSeconds]);
 
   useEffect(() => {
     if (isOpen && usingHouseFallback && secondsLeft === 0) {
-      onAdCompleted();
+      completeAd();
     }
-  }, [isOpen, usingHouseFallback, secondsLeft, onAdCompleted]);
+  }, [isOpen, usingHouseFallback, secondsLeft]);
 
   if (!isOpen || isExempt) return null;
 

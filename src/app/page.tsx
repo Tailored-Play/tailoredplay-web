@@ -316,16 +316,15 @@ export default function HomePage() {
             <div className="flex items-center gap-2.5 text-amber-300">
               <Crown className="h-5 w-5" />
               <span className="text-xs font-extrabold uppercase tracking-wider">
-                Host-Level Ad-Free Entitlement
+                Host passes
               </span>
             </div>
             <h3 className="mt-2 text-base font-bold text-white">
-              Only the Host Pays — Every Guest Plays Ad-Free
+              Play without ads
             </h3>
             <p className="mt-1 text-xs leading-relaxed text-slate-300">
-              Upgrade your Host profile with a 24-Hour Party Pass, Monthly Pro
-              subscription, or Lifetime Pass to disable webpage banners and
-              in-game ad breaks for everyone in your party.
+              Only the host needs a pass. It removes ads for everyone in the
+              party.
             </p>
             <button
               type="button"
@@ -335,8 +334,8 @@ export default function HomePage() {
               <Crown className="h-4 w-4" />
               <span>
                 {isHostAdFree
-                  ? "Ad-Free Active • View Entitlement Plans"
-                  : "View Host Ad-Free Plans"}
+                  ? "Your pass is active. See passes"
+                  : "See passes"}
               </span>
             </button>
           </div>
