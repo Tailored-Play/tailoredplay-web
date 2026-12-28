@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect } from "react";
+import { Moon, Sun } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Logo } from "@/components/layout/Logo";
 import { Lang, setLang, useLang } from "@/lib/i18n";
+import { setTheme, useTheme } from "@/lib/theme";
 import { useAuth } from "@/providers/AuthProvider";
 
 const IS_DEV = process.env.NODE_ENV === "development";
@@ -39,6 +41,25 @@ function LanguageSwitch() {
   );
 }
 
+function ThemeSwitch() {
+  const theme = useTheme();
+  const { t } = useLang();
+  const isDark = theme === "dark";
+  const Icon = isDark ? Sun : Moon;
+  return (
+    <button
+      type="button"
+      aria-pressed={isDark}
+      aria-label={t("Dark mode", "Modo oscuro")}
+      title={isDark ? t("Use light mode", "Usar modo claro") : t("Use dark mode", "Usar modo oscuro")}
+      onClick={() => setTheme(isDark ? "light" : "dark")}
+      className="flex h-11 w-11 items-center justify-center rounded-xl text-ink-soft hover:text-ink"
+    >
+      <Icon className="h-5 w-5" aria-hidden="true" />
+    </button>
+  );
+}
+
 export function Navbar() {
   const { profile, isLoading, isLiveSupabase, toggleAdminRole } = useAuth();
   const { t } = useLang();
@@ -52,7 +73,7 @@ export function Navbar() {
   if (profile?.role === "admin") links.push({ href: "/admin", label: "Admin" });
 
   return (
-    <header className="sticky top-0 z-40 bg-white">
+    <header className="sticky top-0 z-40 bg-surface">
       <a
         href="#main"
         className="btn btn-ink sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-2"
@@ -65,7 +86,8 @@ export function Navbar() {
           className="flex min-h-11 items-center gap-2 font-display text-xl font-extrabold"
         >
           <Logo className="h-12 w-auto" />
-          TailoredPlay
+          {/* A very narrow screen has room for the mark only */}
+          <span className="max-[26rem]:sr-only">TailoredPlay</span>
         </Link>
 
         <nav
@@ -94,6 +116,7 @@ export function Navbar() {
         </nav>
 
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
+          <ThemeSwitch />
           <LanguageSwitch />
           {isLoading || !profile ? (
             <div className="h-11 w-11 animate-pulse rounded-xl bg-mist sm:w-36" />

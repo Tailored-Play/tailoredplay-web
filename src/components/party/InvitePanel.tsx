@@ -36,7 +36,7 @@ export function InvitePanel({ code, isLarge }: { code: string; isLarge: boolean 
           <span
             key={i}
             aria-hidden="true"
-            className={`flex items-center justify-center rounded-lg bg-white font-extrabold shadow-[0_4px_0_var(--color-sun-deep)] ${
+            className={`flex items-center justify-center rounded-lg bg-surface font-extrabold shadow-[0_4px_0_var(--color-sun-deep)] ${
               isLarge ? "h-13 w-10 text-2xl sm:h-14 sm:w-11 sm:text-3xl" : "h-10 w-8 text-xl"
             }`}
           >

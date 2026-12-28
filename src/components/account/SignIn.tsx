@@ -35,7 +35,7 @@ export function SignIn({ reason }: { reason: string }) {
   };
 
   return (
-    <form onSubmit={handleSubmit} className="max-w-md rounded-3xl bg-white p-5">
+    <form onSubmit={handleSubmit} className="max-w-md rounded-3xl bg-surface p-5">
       <h2 className="text-xl">{t("Sign in", "Entrá a tu cuenta")}</h2>
       <p className="mt-1 text-ink-soft">{reason}</p>
       {!kind && <GoogleButton />}

@@ -19,14 +19,14 @@ export function MutePrompt({
   const dialogRef = useDialog<HTMLDivElement>(isOpen, onClose);
   if (!isOpen) return null;
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-ink/80 p-3">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-night/80 p-3">
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="mute-title"
         tabIndex={-1}
-        className="w-full max-w-md rounded-3xl bg-white p-6 text-center outline-none"
+        className="w-full max-w-md rounded-3xl bg-surface p-6 text-center outline-none"
       >
         <MicOff className="mx-auto h-12 w-12 text-alert" aria-hidden="true" />
         <h2 id="mute-title" className="mt-3 text-3xl">

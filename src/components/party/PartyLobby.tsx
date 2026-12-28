@@ -55,7 +55,7 @@ export function PartyLobby({
 
   return (
     <div className="space-y-8">
-      <section aria-labelledby="chosen-title" className="overflow-hidden rounded-3xl bg-white">
+      <section aria-labelledby="chosen-title" className="overflow-hidden rounded-3xl bg-surface">
         <GamePicture
           src={game.thumbnail_url}
           accent={game.accent_color}
@@ -144,7 +144,7 @@ export function PartyLobby({
           </div>
           <ul className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {others.map((other) => (
-              <li key={other.id} className="flex flex-col overflow-hidden rounded-2xl bg-white">
+              <li key={other.id} className="flex flex-col overflow-hidden rounded-2xl bg-surface">
                 <GamePicture
                   src={other.thumbnail_url}
                   accent={other.accent_color}

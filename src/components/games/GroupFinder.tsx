@@ -91,7 +91,7 @@ export function GroupFinder({
     <form
       aria-label={t("Find games for your group", "Buscá juegos para tu grupo")}
       onSubmit={(e) => e.preventDefault()}
-      className="mt-6 rounded-3xl bg-sun p-5"
+      className="mt-6 rounded-3xl bg-stage p-5"
     >
       <div className="grid gap-x-10 gap-y-3 md:grid-cols-3">
         {single(
@@ -189,7 +189,7 @@ export function GroupFinder({
         </div>
       </div>
       {isTagsOpen && tags.length > 0 && (
-        <div id="tag-choice" className="mt-4 flex flex-wrap gap-x-8 gap-y-3 rounded-2xl bg-white p-4">
+        <div id="tag-choice" className="mt-4 flex flex-wrap gap-x-8 gap-y-3 rounded-2xl bg-surface p-4">
           {categories
             .filter(([category]) => tags.some((tag) => tag.category === category))
             .map(([category, name]) => (
@@ -206,7 +206,7 @@ export function GroupFinder({
                         type="button"
                         aria-pressed={chosen.includes(tag)}
                         onClick={() => toggleTag(tag.slug)}
-                        className="min-h-9 rounded-full bg-mist px-3.5 font-semibold hover:bg-line aria-pressed:bg-ink aria-pressed:text-white"
+                        className="min-h-9 rounded-full bg-mist px-3.5 font-semibold hover:bg-line aria-pressed:bg-piece aria-pressed:text-white"
                       >
                         {tagName(tag)}
                       </button>

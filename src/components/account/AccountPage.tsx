@@ -35,7 +35,7 @@ export function AccountPage() {
   if (!profile) {
     return (
       <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
-        <div className="h-96 animate-pulse rounded-3xl bg-white" />
+        <div className="h-96 animate-pulse rounded-3xl bg-surface" />
       </div>
     );
   }
@@ -97,7 +97,7 @@ export function AccountPage() {
           <section aria-labelledby="history-title">
             <h2 id="history-title" className="text-2xl">{t("Your parties", "Tus fiestas")}</h2>
             {scores === null ? (
-              <div className="mt-3 h-24 animate-pulse rounded-2xl bg-white" />
+              <div className="mt-3 h-24 animate-pulse rounded-2xl bg-surface" />
             ) : parties.length === 0 ? (
               <p className="mt-3 text-ink-soft">
                 {t(
@@ -110,7 +110,7 @@ export function AccountPage() {
                 {parties.map((rounds) => (
                   <li
                     key={rounds[0].party_id}
-                    className="flex items-center justify-between gap-4 rounded-2xl bg-white px-5 py-4"
+                    className="flex items-center justify-between gap-4 rounded-2xl bg-surface px-5 py-4"
                   >
                     <span>
                       <strong>

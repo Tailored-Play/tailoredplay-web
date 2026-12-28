@@ -436,7 +436,7 @@ export default function PartyRoomPage() {
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
         <p role="status" className="sr-only">{t("Opening the party", "Abriendo la fiesta")}</p>
         <div className="h-32 animate-pulse rounded-3xl bg-sun/50" />
-        <div className="mt-6 h-96 animate-pulse rounded-3xl bg-white" />
+        <div className="mt-6 h-96 animate-pulse rounded-3xl bg-surface" />
       </div>
     );
   }
@@ -445,7 +445,7 @@ export default function PartyRoomPage() {
 
   return (
     <div>
-      <div className="bg-sun">
+      <div className="bg-stage">
         <div
           className={`mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 sm:px-6 ${
             isPlaying ? "py-3" : "py-6"
@@ -490,7 +490,7 @@ export default function PartyRoomPage() {
 
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
         {loadError && (
-          <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-4">
+          <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-surface p-4">
             <p className="error-text">
               {t("We lost touch with the party for a moment.", "Perdimos contacto con la fiesta por un momento.")}
             </p>

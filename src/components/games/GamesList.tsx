@@ -22,7 +22,7 @@ export function GamesList() {
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
       <h1 className="text-5xl">{t("Games", "Juegos")}</h1>
       {games === null ? (
-        <div className="mt-8 h-96 animate-pulse rounded-3xl bg-white" />
+        <div className="mt-8 h-96 animate-pulse rounded-3xl bg-surface" />
       ) : games.length === 0 ? (
         <p className="card mt-8">
           {hasFailed

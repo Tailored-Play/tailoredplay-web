@@ -21,7 +21,7 @@ export function GamePage({ slug }: { slug: string }) {
   if (games === null) {
     return (
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
-        <div className="h-[32rem] animate-pulse rounded-3xl bg-white" />
+        <div className="h-[32rem] animate-pulse rounded-3xl bg-surface" />
       </div>
     );
   }
@@ -73,7 +73,7 @@ export function GamePage({ slug }: { slug: string }) {
                   aria-pressed={i === picture}
                   aria-label={t(`Picture ${i + 1}`, `Imagen ${i + 1}`)}
                   onClick={() => setPicture(i)}
-                  className="overflow-hidden rounded-xl border-4 border-transparent aria-pressed:border-play"
+                  className="overflow-hidden rounded-xl border-4 border-transparent aria-pressed:border-link"
                 >
                   <GamePicture
                     src={src}
@@ -96,14 +96,14 @@ export function GamePage({ slug }: { slug: string }) {
           {tags.length > 0 && (
             <ul aria-label={t("Kind of game", "Tipo de juego")} className="mt-4 flex flex-wrap gap-2">
               {tags.map((tag) => (
-                <li key={tag.id} className="rounded-full bg-white px-3.5 py-1.5 text-[0.9375rem] font-semibold">
+                <li key={tag.id} className="rounded-full bg-surface px-3.5 py-1.5 text-[0.9375rem] font-semibold">
                   {(lang === "es" && tag.name_es) || tag.name}
                 </li>
               ))}
             </ul>
           )}
           {game.coming_soon ? (
-            <p className="mt-7 text-lg font-semibold text-play">
+            <p className="mt-7 text-lg font-semibold text-link">
               {t("Coming soon", "Próximamente")}
             </p>
           ) : (
@@ -131,10 +131,10 @@ export function GamePage({ slug }: { slug: string }) {
           </h2>
           <ol className="mt-5 space-y-3">
             {text.steps.map((step, i) => (
-              <li key={step} className="flex items-start gap-4 rounded-2xl bg-white p-4 text-lg">
+              <li key={step} className="flex items-start gap-4 rounded-2xl bg-surface p-4 text-lg">
                 <span
                   aria-hidden="true"
-                  className="font-display text-2xl font-extrabold leading-7 text-play"
+                  className="font-display text-2xl font-extrabold leading-7 text-link"
                 >
                   {i + 1}
                 </span>

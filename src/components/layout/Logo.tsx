@@ -1,6 +1,6 @@
 /**
  * The Tailored Games mark, a needle and thread that draw a T over a spool, with
- * a play button where the other brand has a game pad. Drawn for light backgrounds.
+ * a play button where the other brand has a game pad. The needle changes with the theme.
  */
 export function Logo({ className = "" }: { className?: string }) {
   return (
@@ -26,8 +26,8 @@ export function Logo({ className = "" }: { className?: string }) {
         <path d="M353 93C325 125 312 160 306 205 300 250 296 290 270 330 245 362 205 382 168 385L161 399C215 395 262 372 285 335 310 295 312 250 318 205 324 165 340 125 368 96Z" />
         <path d="M306 52C360 68 420 92 465 87 520 82 535 45 505 29 475 15 430 40 393 68L378 64C420 28 470 5 505 16 540 28 545 75 500 93 450 112 380 87 300 64Z" />
       </g>
-      <path fill="#39407c" d="M104 474 262 100C285 40 305 5 325 3L320 21C305 22 280 75 280 104L279 112Z" />
-      <path fill="#14183d" d="M104 474 279 112C290 110 298 95 304 76L315 80C300 110 290 125 280 150ZM325 3C340 5 336 32 329 50L319 46C323 32 322 23 320 21Z" />
+      <path fill="var(--needle)" d="M104 474 262 100C285 40 305 5 325 3L320 21C305 22 280 75 280 104L279 112Z" />
+      <path fill="var(--needle-shade)" d="M104 474 279 112C290 110 298 95 304 76L315 80C300 110 290 125 280 150ZM325 3C340 5 336 32 329 50L319 46C323 32 322 23 320 21Z" />
       <ellipse cx="440" cy="252" rx="110" ry="118" fill="url(#logo-teal)" />
       <ellipse cx="440" cy="252" rx="80" ry="86" fill="#14183d" stroke="#5fe3db" strokeWidth="6" />
       <path d="M416 206v92l72-46z" fill="#ffc629" stroke="#ffc629" strokeWidth="14" strokeLinejoin="round" />

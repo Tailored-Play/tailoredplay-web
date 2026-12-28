@@ -18,7 +18,7 @@ export function Footer() {
   ];
 
   return (
-    <footer className="bg-ink text-white phone-landscape:pb-[var(--tp-safe-bottom)]">
+    <footer className="bg-night text-white phone-landscape:pb-[var(--tp-safe-bottom)]">
       <div className="mx-auto flex max-w-7xl flex-wrap items-start justify-between gap-x-10 gap-y-6 px-4 py-10 sm:px-6">
         <div>
           <p className="font-display text-lg font-extrabold">TailoredPlay</p>

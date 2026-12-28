@@ -1,43 +1,40 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import Link from "next/link";
 import { FavoriteButton } from "@/components/games/FavoriteButton";
 import { GameFacts, GamePicture } from "@/components/games/GameCard";
 import { SampleNote } from "@/components/games/SampleNote";
+import { tabNames } from "@/components/home/Highlight";
 import { useLang } from "@/lib/i18n";
-import { GameRow, showcaseRows } from "@/lib/showcase";
-import { useGroup } from "@/lib/use-group";
-import { useShelf } from "@/lib/use-shelf";
-import { Game } from "@/types/database";
+import { GameRow } from "@/lib/showcase";
+import { Spotlight } from "@/lib/use-spotlight";
 
-/** The games of the home page: one row, and tabs that change what it shows. */
-export function Showcase({ games }: { games: Game[] }) {
+/** The games of the home page: one row, and tabs that follow the highlighted game. */
+export function Showcase({ rows, spotlight }: { rows: GameRow[]; spotlight: Spotlight }) {
   const { t } = useLang();
-  const { group } = useGroup();
-  const rows = showcaseRows(games, useShelf(), group);
-  const [key, setKey] = useState<GameRow["key"] | null>(null);
+  const names = tabNames(t);
   const tabs = useRef<HTMLDivElement>(null);
-  const shown = rows.find((row) => row.key === key) ?? rows[0];
+  const shown = rows.find((row) => row.key === spotlight.stop?.key) ?? rows[0];
+  const { chooseTab, setIsBusy } = spotlight;
 
-  const names: Record<GameRow["key"], string> = {
-    top: t("Trending", "Lo más jugado"),
-    new: t("New", "Nuevos"),
-    fits: t("For your group", "Para tu grupo"),
-    favorites: t("Favorites", "Favoritos"),
-    mine: t("You played", "Ya jugaste"),
-  };
   // Arrow keys move between tabs, as in any tab bar
   const handleKeys = (e: React.KeyboardEvent) => {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
     if (!step) return;
     const next = (rows.indexOf(shown) + step + rows.length) % rows.length;
-    setKey(rows[next].key);
+    chooseTab(rows[next].key);
     tabs.current?.querySelectorAll("button")[next].focus();
   };
 
   return (
-    <section aria-labelledby="games-title" className="bg-ink pb-8 pt-10 text-white">
+    <section
+      aria-labelledby="games-title"
+      // Nothing changes under the keyboard. A click with the mouse does not count.
+      onFocus={(e) => setIsBusy(e.target.matches(":focus-visible"))}
+      onBlur={() => setIsBusy(false)}
+      className="bg-night pb-8 pt-10 text-white"
+    >
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
           <h2 id="games-title" className="text-4xl">
@@ -64,14 +61,20 @@ export function Showcase({ games }: { games: Game[] }) {
               aria-selected={row === shown}
               aria-controls="games-panel"
               tabIndex={row === shown ? 0 : -1}
-              onClick={() => setKey(row.key)}
-              className="min-h-11 shrink-0 rounded-xl px-4 font-display text-lg font-bold text-[#c9d0f0] -outline-offset-3 hover:text-white focus-visible:outline-sun aria-selected:bg-white aria-selected:text-ink"
+              onClick={() => chooseTab(row.key)}
+              className="min-h-11 shrink-0 rounded-xl px-4 font-display text-lg font-bold text-[#c9d0f0] -outline-offset-3 hover:text-white focus-visible:outline-sun aria-selected:bg-white aria-selected:text-night"
             >
               {names[row.key]}
             </button>
           ))}
         </div>
-        <div role="tabpanel" id="games-panel" aria-labelledby={`tab-${shown.key}`}>
+        <div
+          role="tabpanel"
+          id="games-panel"
+          aria-labelledby={`tab-${shown.key}`}
+          onPointerEnter={() => setIsBusy(true)}
+          onPointerLeave={() => setIsBusy(false)}
+        >
           <Row key={shown.key} row={shown} />
         </div>
       </div>

@@ -43,7 +43,7 @@ export function VoiceVideoBar({
   };
 
   return (
-    <section aria-labelledby="call-title" className="rounded-3xl bg-white p-4">
+    <section aria-labelledby="call-title" className="rounded-3xl bg-surface p-4">
       <h2 id="call-title" className="text-lg">
         {t("Your call", "La llamada")}
       </h2>

@@ -41,7 +41,7 @@ export function PartyChatDrawer({
   };
 
   return (
-    <section aria-labelledby="chat-title" className="rounded-3xl bg-white p-4">
+    <section aria-labelledby="chat-title" className="rounded-3xl bg-surface p-4">
       <h2 id="chat-title" className="text-lg">
         Chat
       </h2>

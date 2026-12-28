@@ -138,7 +138,7 @@ export function PassShop({
                 aria-pressed={isSelected}
                 onClick={() => setChosenPlan(p.id)}
                 className={`flex flex-col rounded-3xl p-5 text-left ring-inset ${
-                  isSelected ? "bg-sun ring-4 ring-ink" : "bg-white ring-2 ring-line hover:ring-ink-soft"
+                  isSelected ? "bg-sun ring-4 ring-ink" : "bg-surface ring-2 ring-line hover:ring-ink-soft"
                 }`}
               >
                 <span className="font-display text-xl font-extrabold leading-tight">
@@ -208,7 +208,7 @@ export function PassShop({
         />
       ) : (
         plan && (
-          <div className="rounded-3xl bg-white p-5">
+          <div className="rounded-3xl bg-surface p-5">
             <p className="font-semibold">
               {isFree
                 ? t(

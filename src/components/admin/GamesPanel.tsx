@@ -256,7 +256,7 @@ export function GamesPanel() {
         {shown.map((game) => {
           const missing = missingParts(game);
           return (
-            <li key={game.id} className="flex flex-wrap items-center gap-4 rounded-2xl bg-white p-3">
+            <li key={game.id} className="flex flex-wrap items-center gap-4 rounded-2xl bg-surface p-3">
               <GamePicture src={game.thumbnail_url} accent={game.accent_color} className="h-16 w-28 rounded-xl" />
               <div className="min-w-60 flex-1">
                 <h2 className="text-xl">{game.title}</h2>

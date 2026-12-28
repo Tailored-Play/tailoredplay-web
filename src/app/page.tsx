@@ -1,30 +1,25 @@
 "use client";
 
+import { useMemo } from "react";
 import Link from "next/link";
 import { WebBannerAdSlot } from "@/components/ads/AdOverlayController";
-import { GameCard, GameFeature, GamePicture } from "@/components/games/GameCard";
+import { GameCard, GameFeature } from "@/components/games/GameCard";
 import { Showcase } from "@/components/games/Showcase";
+import { TableHighlight, WideHighlight } from "@/components/home/Highlight";
 import { JoinForm, useHostParty } from "@/components/home/PartyDoor";
 import { hasActivePass } from "@/lib/passes";
 import { useLang } from "@/lib/i18n";
-import { isShowcaseOpen } from "@/lib/showcase";
+import { isShowcaseOpen, showcaseRows } from "@/lib/showcase";
 import { useGames } from "@/lib/use-games";
+import { useGroup } from "@/lib/use-group";
+import { useShelf } from "@/lib/use-shelf";
+import { useSpotlight } from "@/lib/use-spotlight";
 import { useAuth } from "@/providers/AuthProvider";
+import { Game } from "@/types/database";
 
-/** A player's piece, seen from the side. */
-function Pawn({ color, className }: { color: string; className: string }) {
-  return (
-    <svg viewBox="0 0 60 84" className={`absolute ${className}`} aria-hidden="true">
-      <ellipse cx="30" cy="77" rx="27" ry="6" fill="#14183d" opacity=".18" />
-      <path
-        d="M9 74c0-4 5-6 8-13 3-6 4-13 4-20h18c0 7 1 14 4 20 3 7 8 9 8 13z"
-        fill={color}
-      />
-      <circle cx="30" cy="24" r="19" fill={color} />
-      <path d="M17 19c2-6 7-9 12-9" stroke="#fff" strokeWidth="4" strokeLinecap="round" fill="none" opacity=".55" />
-    </svg>
-  );
-}
+// Two looks of the first screen, to compare. The one that is not chosen goes away.
+const IS_WIDE = process.env.NEXT_PUBLIC_HOME_HIGHLIGHT === "wide";
+const NO_GAMES: Game[] = [];
 
 export default function HomePage() {
   const { t } = useLang();
@@ -32,7 +27,14 @@ export default function HomePage() {
   const { games, hasFailed } = useGames();
   const { host, error, isReady, isBusy } = useHostParty();
   const isOpen = isShowcaseOpen(games);
-  const star = games?.find((g) => !g.coming_soon) ?? null;
+  const shelf = useShelf();
+  const { group } = useGroup();
+  const rows = useMemo(
+    () => (isOpen ? showcaseRows(games ?? NO_GAMES, shelf, group) : []),
+    [isOpen, games, shelf, group]
+  );
+  const spotlight = useSpotlight(rows);
+  const star = spotlight.stop?.game ?? games?.find((g) => !g.coming_soon) ?? null;
 
   const steps = [
     {
@@ -60,9 +62,13 @@ export default function HomePage() {
 
   return (
     <>
-      <section className="overflow-hidden bg-sun">
-        <div className="mx-auto grid max-w-7xl items-center gap-12 px-4 pb-16 pt-10 sm:px-6 lg:grid-cols-[1fr_1.05fr] lg:pb-24 lg:pt-16">
-          <div>
+      <section className="relative overflow-hidden bg-stage">
+        <div
+          className={`mx-auto max-w-7xl px-4 pb-16 pt-10 sm:px-6 lg:pb-24 lg:pt-16 ${
+            IS_WIDE ? "" : "grid items-center gap-12 lg:grid-cols-[1fr_1.05fr]"
+          }`}
+        >
+          <div className={IS_WIDE ? "lg:w-[44%]" : ""}>
             <h1 className="text-5xl sm:text-6xl xl:text-7xl">
               {t("Get everyone around the table", "Juntá a todos alrededor de la mesa")}
             </h1>
@@ -90,26 +96,12 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* The table: a game in the middle, the players around it */}
-          <div className="relative mx-auto w-full max-w-2xl px-8 py-14 sm:px-12">
-            <div className="absolute inset-x-0 inset-y-4 rounded-[50%] bg-[#ffd766]" />
-            <Pawn color="#ff5c7a" className="left-[16%] top-0 w-11 sm:w-14" />
-            <Pawn color="#2450f0" className="right-[16%] top-0 w-11 sm:w-14" />
-            <div className="relative rounded-2xl bg-ink p-2.5 shadow-[0_10px_0_#000424] sm:p-3">
-              <GamePicture
-                src={star?.thumbnail_url ?? ""}
-                accent="#242a5c"
-                alt={star ? t(`${star.title}, one of the games`, `${star.title}, uno de los juegos`) : ""}
-                className="aspect-[16/10] w-full rounded-lg"
-              />
-            </div>
-            <Pawn color="#0fa573" className="bottom-1 left-[24%] w-14 sm:w-20" />
-            <Pawn color="#14183d" className="bottom-1 right-[24%] w-14 sm:w-20" />
-          </div>
+          {!IS_WIDE && <TableHighlight game={star} spotlight={spotlight} />}
         </div>
+        {IS_WIDE && <WideHighlight game={star} spotlight={spotlight} />}
       </section>
 
-      {games && isOpen && <Showcase games={games} />}
+      {rows.length > 0 && <Showcase rows={rows} spotlight={spotlight} />}
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
         <WebBannerAdSlot
@@ -128,7 +120,7 @@ export default function HomePage() {
               </Link>
             </div>
             {games === null ? (
-              <div className="mt-6 h-80 animate-pulse rounded-3xl bg-white" />
+              <div className="mt-6 h-80 animate-pulse rounded-3xl bg-surface" />
             ) : games.length === 0 ? (
               <p className="card mt-6">
                 {hasFailed
@@ -156,7 +148,7 @@ export default function HomePage() {
               <li key={step.title}>
                 <span
                   aria-hidden="true"
-                  className="flex h-13 w-11 items-center justify-center rounded-lg bg-white font-display text-2xl font-extrabold shadow-[0_4px_0_var(--color-line)]"
+                  className="flex h-13 w-11 items-center justify-center rounded-lg bg-surface font-display text-2xl font-extrabold shadow-[0_4px_0_var(--color-line)]"
                 >
                   {i + 1}
                 </span>
@@ -177,7 +169,7 @@ export default function HomePage() {
               )}
             </p>
           </div>
-          <div className="rounded-3xl bg-white p-8">
+          <div className="rounded-3xl bg-surface p-8">
             <h2 className="text-3xl">{t("At home", "En casa")}</h2>
             <p className="mt-3 max-w-md text-lg leading-relaxed text-ink-soft">
               {t(

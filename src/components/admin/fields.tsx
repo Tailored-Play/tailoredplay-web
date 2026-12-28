@@ -130,7 +130,7 @@ export function FileButton({
 }) {
   return (
     <label
-      className={`btn relative focus-within:outline-3 focus-within:outline-offset-3 focus-within:outline-play ${disabled ? "opacity-55" : ""} ${className}`}
+      className={`btn relative focus-within:outline-3 focus-within:outline-offset-3 focus-within:outline-link ${disabled ? "opacity-55" : ""} ${className}`}
     >
       {label}
       <input

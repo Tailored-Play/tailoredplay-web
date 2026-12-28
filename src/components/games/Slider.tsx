@@ -34,7 +34,7 @@ export function Slider({
         <span className="font-display text-lg font-bold">{text}</span>
       </p>
       <div className="relative mt-1 h-8">
-        <div className="absolute inset-x-0 top-3 h-2 rounded-full bg-white" />
+        <div className="absolute inset-x-0 top-3 h-2 rounded-full bg-surface" />
         <div
           className="absolute top-3 h-2 rounded-full bg-play"
           style={{ left: `${(from / max) * 100}%`, right: `${100 - (to / max) * 100}%` }}

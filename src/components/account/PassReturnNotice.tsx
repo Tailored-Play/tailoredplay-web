@@ -63,7 +63,7 @@ export function PassReturnNotice() {
   return (
     <div
       role="status"
-      className="flex flex-wrap items-center justify-center gap-x-5 bg-ink px-4 py-1.5 text-white"
+      className="flex flex-wrap items-center justify-center gap-x-5 bg-night px-4 py-1.5 text-white"
     >
       <span>{text}</span>
       {isReady && (

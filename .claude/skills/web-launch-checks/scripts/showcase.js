@@ -23,7 +23,7 @@ const sql = async (text) =>
   }
   const browser = await chromium.launch({ channel: process.env.CHANNEL ?? "chrome", headless: true });
   const visit = async (size, viewport, locale) => {
-    const page = await (await browser.newContext({ viewport, locale, bypassCSP: Boolean(SUPA) })).newPage();
+    const page = await (await browser.newContext({ viewport, locale, colorScheme: process.env.THEME ?? "light", bypassCSP: Boolean(SUPA) })).newPage();
     page.setDefaultTimeout(10000);
     const name = `${SUPA ? "database" : "local"} ${size} ${locale.slice(0, 2)}`;
     const ok = (label, isOk, extra) => check(`${name}: ${label}`, isOk, extra);

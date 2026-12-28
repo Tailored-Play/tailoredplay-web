@@ -72,9 +72,9 @@ export function JoinForm() {
             {Array.from({ length: CODE_LENGTH }, (_, i) => (
               <span
                 key={i}
-                className={`flex h-13 w-9 items-center justify-center rounded-lg bg-white pb-0.5 font-display text-2xl font-extrabold shadow-[0_4px_0_var(--color-sun-deep)] sm:w-11 ${
+                className={`flex h-13 w-9 items-center justify-center rounded-lg bg-surface pb-0.5 font-display text-2xl font-extrabold shadow-[0_4px_0_var(--color-sun-deep)] sm:w-11 ${
                   isFocused && i === Math.min(code.length, CODE_LENGTH - 1)
-                    ? "ring-3 ring-play"
+                    ? "ring-3 ring-link"
                     : ""
                 }`}
               >

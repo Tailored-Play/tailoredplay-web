@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Figtree, Gabarito } from "next/font/google";
 import "./globals.css";
+import { THEME_SCRIPT } from "@/lib/theme-script";
 import { AuthProvider } from "@/providers/AuthProvider";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
@@ -43,8 +44,13 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      // The script below adds the theme before React starts
+      suppressHydrationWarning
       className={`${figtree.variable} ${gabarito.variable} h-full antialiased`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="flex min-h-full flex-col">
         <AuthProvider>
           <GoogleAdsScript />

@@ -11,6 +11,8 @@ Other agents share this checkout, so test a private copy, not `web/` itself.
 2. In the copy: `npx next build`, then `npx next start -p 3055`. On affected Next versions the first build stops at a security notice after compiling; the second completes.
 3. In another temporary folder: `npm i playwright-core axe-core`. Copy `scripts/` there and run them from that folder. The scripts drive installed Chrome.
 
+`THEME=dark` runs `ui-a11y.js`, `showcase.js` and `passes-flow.js` in the dark theme.
+
 | Script | Shows |
 |---|---|
 | `party-loop.js` | storage writes per second in an idle party (should be 0), that a guest cannot end the game, page errors |
@@ -19,6 +21,7 @@ Other agents share this checkout, so test a private copy, not `web/` itself.
 | `phone-landscape.js` | the game fills a phone held sideways, asks to turn an upright one, and survives turning. Needs the Abyssal Relics build |
 | `api-probes.sh` | unauthenticated upload, path traversal, forged webhooks, headers. Writes a probe file: private copy only |
 | `fake-supabase.js` | fake backend on port 3056 that counts requests (`GET /count`). Applies no RLS, so it proves nothing about security |
+| `highlight.js` | the highlighted game moves through the tabs, waits after a click, can be stopped, and the dark theme follows the device or the visitor. Sample games on port 3001 |
 | `showcase.js` | tabs, favorites, the finder, queues, random games, the two-player minimum, the mute reminder and a party that plays a queue. Local build with `NEXT_PUBLIC_SAMPLE_GAMES=true` on port 3001, or with `SUPA=http://localhost:3056 BASE=http://localhost:3068` against `test-supabase.mjs` (it adds ten games there) |
 | `ads.js` | with a fake Google script: no contact while ads are off, one request per break, the game always continues. Build with `NEXT_PUBLIC_GOOGLE_ADSENSE_CLIENT_ID=ca-pub-test` |
 | `test-realtime.mjs` | live-channel part of `test-supabase.mjs`; `POST /net` loses messages or cuts a player off |

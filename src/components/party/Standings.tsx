@@ -16,9 +16,9 @@ interface Player {
 
 /** Second, first, third, as on a real podium. */
 const PODIUM = [
-  { place: 1, height: "h-24", color: "bg-[#c9d3ee]" },
+  { place: 1, height: "h-24", color: "on-light bg-[#c9d3ee]" },
   { place: 0, height: "h-36", color: "bg-sun" },
-  { place: 2, height: "h-16", color: "bg-[#ffb48a]" },
+  { place: 2, height: "h-16", color: "on-light bg-[#ffb48a]" },
 ];
 
 /** Party points add up over every round and game. */

@@ -25,9 +25,21 @@
   --color-mist: #f2f5fc;
   --color-play: #2450f0;
   --color-play-deep: #1637b3;
+  /* Blue text, lines and focus rings. Buttons keep "play" in both themes. */
+  --color-link: #2450f0;
   --color-coral: #ff5c7a;
   --color-leaf: #0b7a55;
   --color-alert: #b3142f;
+  /* Cards, windows and fields */
+  --color-surface: #ffffff;
+  /* The first thing on a page: the hero, the finder, the party code */
+  --color-stage: #ffc629;
+  --color-stage-glow: #ffd766;
+  /* Dark sections, dark in both themes */
+  --color-night: #14183d;
+  /* Dark buttons and playing pieces, which must stand out from the page */
+  --color-piece: #14183d;
+  --color-piece-deep: #000424;
 
   /* The game screen keeps dark controls, in the same navy */
   --color-slate-950: #0b0e2a;
@@ -41,7 +53,50 @@
 }
 
 html {
+  color-scheme: light;
   scroll-padding-top: 5rem;
+}
+:root {
+  --field-line: #8a91b5;
+  --needle: #39407c;
+  --needle-shade: #14183d;
+}
+
+/* theme.ts sets the attribute before the first paint */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-ink: #f1f3ff;
+  --color-ink-soft: #b7bfe2;
+  --color-line: #3a4178;
+  --color-mist: #0d102b;
+  --color-link: #a3b6ff;
+  --color-leaf: #63d8a8;
+  --color-alert: #ff9dac;
+  --color-surface: #1c214a;
+  --color-stage: #262c60;
+  --color-stage-glow: #353d7c;
+  --color-piece: #4b549c;
+  --color-piece-deep: #0b0e2a;
+  --field-line: #7d86ba;
+  --needle: #e4d3ae;
+  --needle-shade: #a08a62;
+}
+
+/* Yellow and pastel boxes stay bright in the dark theme, with everything on them */
+[data-theme="dark"] :is(.bg-sun, .btn-sun, .on-light) {
+  color-scheme: light;
+  --color-ink: #14183d;
+  --color-ink-soft: #4b5178;
+  --color-line: #d9deee;
+  --color-mist: #f2f5fc;
+  --color-link: #2450f0;
+  --color-leaf: #0b7a55;
+  --color-alert: #b3142f;
+  --color-surface: #ffffff;
+  --color-piece: #14183d;
+  --color-piece-deep: #000424;
+  --field-line: #8a91b5;
+  color: var(--color-ink);
 }
 
 body {
@@ -76,7 +131,7 @@ body {
     text-wrap: balance;
   }
   :focus-visible {
-    outline: 3px solid var(--color-play);
+    outline: 3px solid var(--color-link);
     outline-offset: 3px;
   }
   button:not(:disabled),
@@ -96,7 +151,7 @@ body {
     gap: 0.5rem;
     border-radius: 0.875rem;
     padding: 0.5rem 1.125rem;
-    background: white;
+    background: var(--color-surface);
     color: var(--color-ink);
     font-family: var(--font-gabarito), system-ui, sans-serif;
     font-size: 1rem;
@@ -129,8 +184,8 @@ body {
     background: var(--color-sun);
   }
   .btn-ink {
-    --edge: #000424;
-    background: var(--color-ink);
+    --edge: var(--color-piece-deep);
+    background: var(--color-piece);
     color: white;
   }
   .btn-big {
@@ -145,22 +200,22 @@ body {
   }
 
   .link {
-    color: var(--color-play);
+    color: var(--color-link);
     font-weight: 600;
     text-decoration: underline;
     text-underline-offset: 3px;
   }
   .card {
     border-radius: 1.5rem;
-    background: white;
+    background: var(--color-surface);
     padding: 1.5rem;
   }
   .field {
     min-height: 2.75rem;
     width: 100%;
     border-radius: 0.75rem;
-    border: 2px solid #8a91b5;
-    background: white;
+    border: 2px solid var(--field-line);
+    background: var(--color-surface);
     padding: 0.5rem 0.875rem;
     color: var(--color-ink);
     font-size: 1rem;
@@ -182,7 +237,7 @@ body {
     height: 1.75rem;
     width: 1.75rem;
     border-radius: 0.625rem;
-    border: 3px solid white;
+    border: 3px solid var(--color-surface);
     background: var(--color-ink);
     cursor: grab;
   }
@@ -192,7 +247,7 @@ body {
     height: 1.75rem;
     width: 1.75rem;
     border-radius: 0.625rem;
-    border: 3px solid white;
+    border: 3px solid var(--color-surface);
     background: var(--color-ink);
     cursor: grab;
   }
@@ -200,16 +255,16 @@ body {
     outline: none;
   }
   .slider:focus-visible::-webkit-slider-thumb {
-    outline: 3px solid var(--color-play);
+    outline: 3px solid var(--color-link);
     outline-offset: 2px;
   }
   .slider:focus-visible::-moz-range-thumb {
-    outline: 3px solid var(--color-play);
+    outline: 3px solid var(--color-link);
     outline-offset: 2px;
   }
   .field:focus {
-    border-color: var(--color-play);
-    outline: 3px solid color-mix(in srgb, var(--color-play) 25%, transparent);
+    border-color: var(--color-link);
+    outline: 3px solid color-mix(in srgb, var(--color-link) 25%, transparent);
     outline-offset: 0;
   }
   .field-label {

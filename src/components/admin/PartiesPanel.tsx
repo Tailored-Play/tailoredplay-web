@@ -41,7 +41,7 @@ export function PartiesPanel() {
       <h2 id="parties-title" className="text-3xl">Parties</h2>
       {error && <p role="alert" className="error-text mt-2">{error}</p>}
       {parties?.length === 0 && <p className="card mt-4">Nobody has hosted a party yet.</p>}
-      <ul className="mt-4 divide-y-2 divide-line rounded-3xl bg-white px-5">
+      <ul className="mt-4 divide-y-2 divide-line rounded-3xl bg-surface px-5">
         {parties?.slice(0, SHOWN).map((party) => (
           <li key={party.id} className="flex flex-wrap items-center gap-x-6 gap-y-1 py-3">
             <span className="min-w-56 flex-1">

@@ -28,7 +28,7 @@ export function PlayerList({
   const sizes = SIZES.filter((n) => n >= members.length || n === party.target_players);
 
   return (
-    <section aria-labelledby="players-title" className="rounded-3xl bg-white p-4">
+    <section aria-labelledby="players-title" className="rounded-3xl bg-surface p-4">
       <h2 id="players-title" className="text-lg">
         {t("Players", "Jugadores")} ({members.length}/{party.target_players})
       </h2>

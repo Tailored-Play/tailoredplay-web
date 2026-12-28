@@ -27,20 +27,20 @@ export function RandomGame({
   const text = gameText(game, lang);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/80 p-3 sm:p-6">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-night/80 p-3 sm:p-6">
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="random-title"
         tabIndex={-1}
-        className="relative max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-3xl bg-white outline-none"
+        className="relative max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-3xl bg-surface outline-none"
       >
         <button
           type="button"
           aria-label={t("Close", "Cerrar")}
           onClick={onClose}
-          className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-full bg-ink/85 text-white"
+          className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-full bg-night/85 text-white"
         >
           <X className="h-6 w-6" />
         </button>

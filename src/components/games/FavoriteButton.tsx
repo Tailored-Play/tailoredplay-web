@@ -15,7 +15,7 @@ export function FavoriteButton({ game, className = "" }: { game: Game; className
       type="button"
       aria-pressed={isFavorite}
       onClick={() => void toggle()}
-      className={`z-10 flex h-11 w-11 items-center justify-center rounded-full bg-ink/85 text-white hover:bg-ink ${className}`}
+      className={`z-10 flex h-11 w-11 items-center justify-center rounded-full bg-night/85 text-white hover:bg-night ${className}`}
     >
       <Heart
         className={`h-5 w-5 ${isFavorite ? "fill-coral text-coral" : ""}`}

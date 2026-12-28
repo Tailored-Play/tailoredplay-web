@@ -25,7 +25,7 @@ export function HostUpgradeModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/80 p-3 sm:p-6">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-night/80 p-3 sm:p-6">
       <div
         ref={dialogRef}
         role="dialog"

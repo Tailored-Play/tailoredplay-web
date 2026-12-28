@@ -4,6 +4,8 @@ const { chromium } = require("playwright-core");
 const axe = require("fs").readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 const BASE = process.env.BASE ?? "http://localhost:3055";
 const PATHS = ["", "games", "games/abyssal-relics", "passes", "account", "help", "contact", "terms", "privacy", "refunds", "arrepentimiento", "baja", "nope"];
+// THEME=dark checks the dark theme
+const DARK = process.env.THEME === "dark";
 let failures = 0;
 const check = (name, ok, extra = "") => {
   if (!ok) failures++;
@@ -13,7 +15,7 @@ const check = (name, ok, extra = "") => {
 (async () => {
   const browser = await chromium.launch({ channel: process.env.CHANNEL ?? "chrome", headless: true });
   const visit = async (size, viewport, locale) => {
-    const page = await (await browser.newContext({ viewport, locale })).newPage();
+    const page = await (await browser.newContext({ viewport, locale, colorScheme: DARK ? "dark" : "light" })).newPage();
     const name = `${size} ${locale.slice(0, 2)}`;
     page.on("pageerror", (e) => check(`${name}: no page error`, false, e.message.slice(0, 200)));
     const inspect = async (label) => {
@@ -23,7 +25,7 @@ const check = (name, ok, extra = "") => {
       );
       const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       check(`${name}: ${label}`, found.length === 0 && wide <= 0, [...found, wide > 0 ? `${wide}px too wide` : ""].join(" | "));
-      await page.screenshot({ path: `ui-${size}-${locale.slice(0, 2)}-${label.replace(/\W/g, "-")}.png`, fullPage: true });
+      await page.screenshot({ path: `${DARK ? "dark" : "ui"}-${size}-${locale.slice(0, 2)}-${label.replace(/\W/g, "-")}.png`, fullPage: true });
     };
     for (const path of PATHS) {
       await page.goto(`${BASE}/${path}`);

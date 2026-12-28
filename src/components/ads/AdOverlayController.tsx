@@ -22,7 +22,7 @@ export function WebBannerAdSlot({
   return (
     <aside
       aria-label={t("Advertisement", "Publicidad")}
-      className="my-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white px-5 py-3"
+      className="my-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-surface px-5 py-3"
     >
       <p>
         {t(
@@ -160,7 +160,7 @@ export function AdOverlayController({
 
   const isReward = adKind === "rewarded";
   return (
-    <div className="absolute inset-0 z-30 flex items-center justify-center overflow-y-auto bg-ink/95 p-4 text-white">
+    <div className="absolute inset-0 z-30 flex items-center justify-center overflow-y-auto bg-night/95 p-4 text-white">
       <div className="w-full max-w-md text-center">
         <p className="font-display text-2xl font-extrabold">
           {isReward

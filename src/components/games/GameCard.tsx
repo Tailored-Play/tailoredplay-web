@@ -53,7 +53,7 @@ export function GameFeature({
   const { lang, t } = useLang();
   const text = gameText(game, lang);
   return (
-    <article className="mt-6 grid overflow-hidden rounded-3xl bg-white lg:grid-cols-[1.5fr_1fr]">
+    <article className="mt-6 grid overflow-hidden rounded-3xl bg-surface lg:grid-cols-[1.5fr_1fr]">
       <GamePicture
         src={game.thumbnail_url}
         accent={game.accent_color}
@@ -87,7 +87,7 @@ export function GameCard({
   const { lang, t } = useLang();
   const text = gameText(game, lang);
   return (
-    <article className="group relative flex flex-col overflow-hidden rounded-3xl bg-white transition-transform duration-150 hover:-translate-y-1">
+    <article className="group relative flex flex-col overflow-hidden rounded-3xl bg-surface transition-transform duration-150 hover:-translate-y-1">
       <GamePicture
         src={game.thumbnail_url}
         accent={game.accent_color}
@@ -99,7 +99,7 @@ export function GameCard({
         <Title className="text-2xl">
           <Link
             href={`/games/${game.slug}`}
-            className="after:absolute after:inset-0 after:rounded-3xl focus-visible:outline-none focus-visible:after:outline-3 focus-visible:after:outline-play"
+            className="after:absolute after:inset-0 after:rounded-3xl focus-visible:outline-none focus-visible:after:outline-3 focus-visible:after:outline-link"
           >
             {game.title}
           </Link>
@@ -107,7 +107,7 @@ export function GameCard({
         <p className="flex-1 text-ink-soft">{text.tagline || text.description}</p>
         <GameFacts game={game} />
         {game.coming_soon && (
-          <p className="font-semibold text-play">{t("Coming soon", "Próximamente")}</p>
+          <p className="font-semibold text-link">{t("Coming soon", "Próximamente")}</p>
         )}
         {onQueue && (
           <button

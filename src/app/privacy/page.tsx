@@ -62,7 +62,7 @@ export default function PrivacyPage() {
             title: "What stays in your browser",
             body: (
               <p>
-                Your session and your language. If we show ads, Google may use
+                Your session, your language and the light or dark look. If we show ads, Google may use
                 cookies for them, and this page will say so before that happens.
               </p>
             ),
@@ -126,7 +126,7 @@ export default function PrivacyPage() {
             title: "Lo que queda en tu navegador",
             body: (
               <p>
-                Tu sesión y tu idioma. Si mostramos publicidad, Google puede usar
+                Tu sesión, tu idioma y el modo claro u oscuro. Si mostramos publicidad, Google puede usar
                 cookies para eso, y esta página lo va a decir antes de que pase.
               </p>
             ),

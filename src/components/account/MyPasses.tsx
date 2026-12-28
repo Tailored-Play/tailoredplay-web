@@ -96,7 +96,7 @@ export function MyPasses({
       {message && (
         <p
           role={message.isError ? "alert" : "status"}
-          className={message.isError ? "error-text" : "rounded-2xl bg-[#d9f5e8] p-4 font-semibold"}
+          className={message.isError ? "error-text" : "rounded-2xl on-light bg-[#d9f5e8] p-4 font-semibold"}
         >
           {message.text}
         </p>
@@ -114,7 +114,7 @@ export function MyPasses({
       )}
 
       {waiting.map((order) => (
-        <div key={order.id} className="rounded-2xl bg-white p-5 ring-2 ring-inset ring-line">
+        <div key={order.id} className="rounded-2xl bg-surface p-5 ring-2 ring-inset ring-line">
           <h3 className="text-xl">{planTitle(order.plan_type, t)}</h3>
           <p className="mt-1 text-ink-soft">
             {t("Ready. Start it when your party begins.", "Listo. Inicialo cuando empiece tu fiesta.")}

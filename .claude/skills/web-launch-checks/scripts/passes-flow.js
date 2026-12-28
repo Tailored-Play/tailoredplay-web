@@ -41,7 +41,7 @@ const webhook = async (id, secret = process.env.WEBHOOK_SECRET) => {
   const browser = await chromium.launch({ channel: process.env.CHANNEL ?? "chrome", headless: true });
   const open = async () => {
     // The site only allows https connections; the stand-in uses http
-    const context = await browser.newContext({ bypassCSP: true, viewport: { width: 1280, height: 900 } });
+    const context = await browser.newContext({ bypassCSP: true, colorScheme: process.env.THEME ?? "light", viewport: { width: 1280, height: 900 } });
     const page = await context.newPage();
     pages.push(page);
     page.on("pageerror", (e) => check("no page error", false, e.message));

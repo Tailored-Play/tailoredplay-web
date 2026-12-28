@@ -150,7 +150,7 @@ export function OrdersPanel() {
       <section aria-labelledby="orders-title">
         <h2 id="orders-title" className="text-3xl">Purchases</h2>
         {orders?.length === 0 && <p className="card mt-4">Nobody has a purchase yet.</p>}
-        <ul className="mt-4 divide-y-2 divide-line rounded-3xl bg-white px-5">
+        <ul className="mt-4 divide-y-2 divide-line rounded-3xl bg-surface px-5">
           {orders?.map((order) => (
             <li key={order.id} className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
               <span className="min-w-56 flex-1">

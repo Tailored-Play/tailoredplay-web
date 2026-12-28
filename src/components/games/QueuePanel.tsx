@@ -29,7 +29,7 @@ export function QueuePanel({
     <section
       id="queue"
       aria-labelledby="queue-title"
-      className="rounded-3xl bg-ink p-5 text-white sm:p-6 lg:sticky lg:top-24"
+      className="rounded-3xl bg-night p-5 text-white sm:p-6 lg:sticky lg:top-24"
     >
       <h2 id="queue-title" className="text-2xl">
         {t("Your queue", "Tu lista de juegos")}
