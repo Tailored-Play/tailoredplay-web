@@ -3,14 +3,17 @@ import { bindings, defineConfig, defineWorker } from "cf/config";
 // Real payments are switched on here and nowhere else (see DEPLOY.md)
 const arePaymentsOn = process.env.PAYMENTS_ENABLED === "true";
 
+// A second copy of the site, to try payments with Mercado Pago's test account (see DEPLOY.md)
+const isTestSite = process.env.TEST_SITE === "true";
+
 // Lets agents send game drafts, which wait for an admin (see DEPLOY.md)
 const areAgentsOn = process.env.AGENT_DRAFTS_ENABLED === "true";
 
 export default defineConfig({
   worker: defineWorker({
-    name: "tailoredplay",
+    name: isTestSite ? "tailoredplay-test" : "tailoredplay",
     entrypoint: "vinext/server/fetch-handler",
-    domains: ["tailoredplay.net"],
+    domains: [isTestSite ? "test.tailoredplay.net" : "tailoredplay.net"],
     compatibilityDate: "2026-12-17",
     assets: {
       htmlHandling: "none",

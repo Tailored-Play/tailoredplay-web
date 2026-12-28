@@ -42,6 +42,16 @@ vinext, which runs the same Next.js code (`vite.config.mts`, `cloudflare.config.
    `GAME_LOADER_KEY` (32 random characters or more) and `SUPABASE_SERVICE_ROLE_KEY`. Drafts only wait in
    `/admin`: agents cannot publish. Change the key if it was ever shared.
 
+## Trying payments
+`TEST_SITE=true` builds and publishes a second copy at `test.tailoredplay.net`, so a test card
+can never pay on the real site. It uses the real database: turn a pass on in "Prices and ads" only
+while testing, refund the test order in `/admin`, and delete the `tailoredplay-test` Worker at the end.
+It needs `PAYMENTS_ENABLED=true`, `NEXT_PUBLIC_APP_URL=https://test.tailoredplay.net`, made-up
+`NEXT_PUBLIC_SELLER_*` values and only Mercado Pago **test** keys. The address for Mercado Pago's
+notices (event "Order") is `https://test.tailoredplay.net/api/webhooks/mercadopago`.
+
+Publish a build with `npx cf deploy --prebuilt --secrets-file <file>`. Delete that file afterwards.
+
 ## Before selling passes
 The refund terms, both legal buttons and the notice next to the pay button are on the
 site. Still needed: the seller's legal name, CUIT and address (real payments are refused
