@@ -11,13 +11,16 @@ globalThis.fetch = async (input, init) => {
   }
   if (init?.method === "POST" && url.endsWith("/refund")) {
     const order = orders.get(decodeURIComponent(url.split("/").at(-2)).split("~")[0]);
-    if (!order || !init.headers["X-Idempotency-Key"]) return Response.json({}, { status: 400 });
+    const key = init.headers["X-Idempotency-Key"];
+    if (!order || !key) return Response.json({}, { status: 400 });
+    // Like the real one: the key that created the order cannot refund it
+    if (key === order.key) return Response.json({}, { status: 409 });
     order.refunded = true;
     return Response.json({ id: order.id, status: "refunded" }, { status: 201 });
   }
   if (init?.method === "POST") {
     const id = `ORD${orders.size + 1}`;
-    orders.set(id, { ...JSON.parse(init.body), id, currency: "ARS" });
+    orders.set(id, { ...JSON.parse(init.body), id, key: init.headers["X-Idempotency-Key"], currency: "ARS" });
     return Response.json({ id, checkout_url: `https://mp.invalid/${id}` });
   }
   const [id, state] = decodeURIComponent(url.split("/").pop()).split("~");

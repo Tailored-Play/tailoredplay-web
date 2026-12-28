@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
       return fail("Mercado Pago is not set up", 503);
     }
     try {
-      await refundOrder(accessToken, order.provider_order_id, order.id);
+      await refundOrder(accessToken, order.provider_order_id);
     } catch (err) {
       console.error("[/api/admin/refund]", err);
       return fail(

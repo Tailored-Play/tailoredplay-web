@@ -135,22 +135,25 @@ export async function fetchOrder(
   return (await response.json()) as MercadoPagoOrder;
 }
 
-/** Returns the whole amount. The key makes a second press harmless. */
+/**
+ * Returns the whole amount. The key makes a second press harmless. It must differ from
+ * the key that created the order: Mercado Pago accepts each key only once.
+ */
 export async function refundOrder(
   accessToken: string,
-  id: string,
-  idempotencyKey: string
+  id: string
 ): Promise<void> {
   const response = await fetch(`${API}/${encodeURIComponent(id)}/refund`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${accessToken}`,
-      "X-Idempotency-Key": idempotencyKey,
+      "X-Idempotency-Key": `refund-${id}`,
     },
   });
   if (response.ok) return;
+  const reason = (await response.text()).slice(0, 500);
   // It may have been refunded already, from the Mercado Pago account
   const order = await fetchOrder(accessToken, id);
   if (order?.status === "refunded") return;
-  throw new Error(`Mercado Pago refused the refund (${response.status})`);
+  throw new Error(`Mercado Pago refused the refund (${response.status}): ${reason}`);
 }
