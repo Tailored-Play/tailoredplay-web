@@ -211,7 +211,11 @@ export function GameForm({
       onTags(tagsNow);
       const mistakes = checkGame(next, tagsNow.map((tag) => tag.slug));
       if (mistakes.length) return say("The game was not saved. It has mistakes:", mistakes);
-      const isPlayable = live?.is_published && !live.coming_soon && live.r2_base_url === next.r2_base_url;
+      const isPlayable =
+        live?.is_published &&
+        !live.coming_soon &&
+        live.r2_base_url === next.r2_base_url &&
+        live.build_file_prefix === next.build_file_prefix;
       if (isPublished && !next.coming_soon && !isPlayable && !build.length && !(await hasBuild(next))) {
         return say("The game was not saved: there is no Unity build at the address below. Choose the zip instead.");
       }

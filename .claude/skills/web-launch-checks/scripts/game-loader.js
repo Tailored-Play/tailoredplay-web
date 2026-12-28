@@ -145,6 +145,12 @@ const BUILD = ["loader.js", "framework.js.br", "wasm.br", "data.br"];
   await page.getByRole("button", { name: "Tags", exact: true }).click();
   await page.getByRole("button", { name: "Back to the list" }).click();
   await page.getByRole("link", { name: "Help" }).first().click();
+  answer = true;
+  await page.evaluate(() => (location.hash = "main"));
+  await page.waitForTimeout(300);
+  await page.evaluate(() => history.back());
+  await page.waitForTimeout(300);
+  answer = false;
   await page.evaluate(() => history.back());
   await page.waitForTimeout(500);
   await page.getByRole("button", { name: "Games", exact: true }).click(); // already there, so it must not ask
@@ -323,6 +329,15 @@ const BUILD = ["loader.js", "framework.js.br", "wasm.br", "data.br"];
 
   await page.getByRole("button", { name: "Games", exact: true }).click();
   await sql("update games set ideal_duration_mins = 33 where slug = 'loader-test'"); // while the draft waits
+  await agent("/api/agent/games", { fields: { slug: "abyssal-relics", build_file_prefix: "Nothing" }, note: "n" });
+  await page.reload();
+  await page.getByRole("button", { name: "Review abyssal-relics" }).click();
+  await page.getByRole("button", { name: "Save game" }).click();
+  await status.getByText("there is no Unity build").waitFor();
+  check("a draft cannot point a live game at no build", (await gameRow("abyssal-relics")).build_file_prefix === "Build");
+  await page.getByRole("button", { name: "Back to the list" }).click();
+  await page.getByRole("button", { name: "Discard the draft of abyssal-relics" }).click();
+  await page.getByText("The draft was discarded.").waitFor();
   await page.getByRole("button", { name: "Review loader-test" }).click();
   await page.getByRole("heading", { name: "What would change" }).waitFor();
   await page.getByText("Prepared by Tester: Better line").waitFor();

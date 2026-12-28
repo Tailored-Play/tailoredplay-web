@@ -29,7 +29,8 @@ export function useUnsavedGuard(question: string | null) {
     if (!window.history.state?.isGuard) addStep();
 
     const onBack = () => {
-      if (window.history.state?.isGuard) return;
+      // A # link, like "Skip to content", stays on this page
+      if (window.history.state?.isGuard || window.location.hash) return;
       if (window.confirm(latest.current!)) {
         window.removeEventListener("popstate", onBack);
         window.history.back();
