@@ -1,0 +1,49 @@
+{
+  "slug": "housemates",
+  "title": "Housemates",
+  "tagline": "One house, secret wishes, 20 turns.",
+  "description": "Decorate the house together until everybody's secret wishes come true. Change one thing, watch how the others react, and work out what they want before the turns run out.",
+  "how_to_play": [
+    "On your turn, change one thing in the house.",
+    "The others show whether they love it or hate it.",
+    "Use the reactions to guess what each person wants.",
+    "Share a coffee to tell each other one wish.",
+    "Make every wish come true within 20 turns, or everybody loses."
+  ],
+  "es": {
+    "tagline": "Una casa, deseos secretos y 20 turnos.",
+    "description": "Decoren la casa entre todos hasta cumplir los deseos secretos de cada uno. Cambiá una cosa, mirá cómo reaccionan los demás y descubrí qué quieren antes de que se acaben los turnos.",
+    "how_to_play": [
+      "En tu turno, cambiá una cosa de la casa.",
+      "Los demás muestran si les encanta o si la odian.",
+      "Usá las reacciones para adivinar qué quiere cada persona.",
+      "Compartan un café para contarse un deseo.",
+      "Cumplan todos los deseos en 20 turnos o pierden todos."
+    ]
+  },
+  "tags": ["puzzle", "relaxed", "deduce"],
+  "min_players": 2,
+  "max_players": 4,
+  "ideal_duration_mins": 15,
+  "min_age": 10,
+  "best_age_from": 10,
+  "best_age_to": 99,
+  "experience": 1,
+  "play_style": "cooperative",
+  "needs_mute": false,
+  "chat_rules": [
+    {
+      "moment": "after_tutorial",
+      "limit": "custom",
+      "note": "Talk about anything except your secret wishes.",
+      "note_es": "Hablen de todo menos de sus deseos secretos."
+    }
+  ],
+  "accent_color": "#ffab8f",
+  "cover": "/art/housemates-cover.webp",
+  "pictures": [],
+  "sync_type": "multiplayer_ngo",
+  "ads_mode": "inherit",
+  "coming_soon": true,
+  "sort_order": 20
+}

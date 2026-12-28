@@ -123,8 +123,8 @@ const FIELD_CHECKS: Record<keyof GameFields, Check> = {
     if (v.es === undefined) return null;
     if (!isObject(v.es)) return "must have texts inside es";
     for (const [key, value] of Object.entries(v.es)) {
-      const check = { tagline: text(160), description: text(2000), how_to_play: text(3000) }[key];
-      const problem = check ? check(value) : "is not a known text";
+      const max = new Map([["tagline", 160], ["description", 2000], ["how_to_play", 3000]]).get(key);
+      const problem = max ? text(max)(value) : "is not a known text";
       if (problem) return `es.${key} ${problem}`;
     }
     return null;
@@ -313,7 +313,7 @@ export function readSheet(sheet: unknown, knownTags?: string[]): Sheet {
   const fields: Record<string, unknown> = {};
 
   for (const [key, value] of Object.entries(rest)) {
-    if (RENAMED[key]) problems.push(`${key} is not part of a sheet, use ${RENAMED[key]}`);
+    if (Object.hasOwn(RENAMED, key)) problems.push(`${key} is not part of a sheet, use ${RENAMED[key]}`);
     else if (key === "is_published") problems.push("is_published is not part of a sheet: an admin publishes the game");
     else fields[key] = key === "how_to_play" ? joinSteps(value) : value;
   }

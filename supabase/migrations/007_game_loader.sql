@@ -139,6 +139,8 @@ where not exists (select 1 from public.game_tags);
 -- after checking the agent's key, and nothing here changes a game by itself.
 create table if not exists public.game_drafts (
   slug text primary key check (slug ~ '^[a-z0-9-]{1,64}$'),
+  -- New for every version, so nobody accepts or discards a draft they did not see
+  id uuid not null default gen_random_uuid(),
   fields jsonb not null check (jsonb_typeof(fields) = 'object' and pg_column_size(fields) <= 60000),
   note text not null default '' check (length(note) <= 1000),
   author text not null default '' check (length(author) <= 80),

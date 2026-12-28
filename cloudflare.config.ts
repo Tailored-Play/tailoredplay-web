@@ -3,6 +3,9 @@ import { bindings, defineConfig, defineWorker } from "cf/config";
 // Real payments are switched on here and nowhere else (see DEPLOY.md)
 const arePaymentsOn = process.env.PAYMENTS_ENABLED === "true";
 
+// Lets agents send game drafts, which wait for an admin (see DEPLOY.md)
+const areAgentsOn = process.env.AGENT_DRAFTS_ENABLED === "true";
+
 export default defineConfig({
   worker: defineWorker({
     name: "tailoredplay",
@@ -22,9 +25,10 @@ export default defineConfig({
       R2_ACCOUNT_ID: bindings.secret(),
       R2_ACCESS_KEY_ID: bindings.secret(),
       R2_SECRET_ACCESS_KEY: bindings.secret(),
+      ...(arePaymentsOn || areAgentsOn ? { SUPABASE_SERVICE_ROLE_KEY: bindings.secret() } : {}),
+      ...(areAgentsOn ? { GAME_LOADER_KEY: bindings.secret() } : {}),
       ...(arePaymentsOn
         ? {
-            SUPABASE_SERVICE_ROLE_KEY: bindings.secret(),
             MERCADOPAGO_ACCESS_TOKEN: bindings.secret(),
             MERCADOPAGO_WEBHOOK_SECRET: bindings.secret(),
           }

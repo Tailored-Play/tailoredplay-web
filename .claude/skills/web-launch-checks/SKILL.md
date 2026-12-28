@@ -24,6 +24,7 @@ Other agents share this checkout, so test a private copy, not `web/` itself.
 | `test-realtime.mjs` | live-channel part of `test-supabase.mjs`; `POST /net` loses messages or cuts a player off |
 | `two-devices.js` | host and guest in separate browsers: lost messages, dropped connection, reload, full round. Same setup as `passes-flow.js`, plus the Abyssal Relics build |
 | `game-upload.js` | the admin page uploads a Unity `.zip`; a refused upload keeps the old version. Same setup as `passes-flow.js`, plus the two notes at the top of the file |
+| `game-loader.js` | the private game loader: packs, limits, publishing, tags, chat rules, agent drafts and who is kept out. Its setup is at the top of the file |
 | `fake-r2.mjs` | stand-in for the game file storage, port 3058 |
 | `passes-flow.js` | sign-in, promo codes, payment, starting and returning a pass, cancellation requests, refunds and the admin page, end to end against stand-ins |
 

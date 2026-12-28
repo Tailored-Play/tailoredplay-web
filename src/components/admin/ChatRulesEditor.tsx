@@ -64,19 +64,21 @@ export function ChatRulesEditor({
               {rule.limit === "words" && (
                 <Count label="Words each" min={1} max={100} value={rule.words ?? 1} onChange={(words) => change(i, { words })} />
               )}
-              <Text
-                label={rule.limit === "custom" ? "Your rule" : "Note for players (optional)"}
-                required={rule.limit === "custom"}
-                maxLength={200}
-                value={rule.note ?? ""}
-                onChange={(note) => change(i, { note })}
-              />
-              <Text
-                label={rule.limit === "custom" ? "Your rule (Spanish)" : "Note (Spanish)"}
-                maxLength={200}
-                value={rule.note_es ?? ""}
-                onChange={(note_es) => change(i, { note_es })}
-              />
+              <div className="grid gap-x-4 gap-y-2 sm:col-span-2 sm:grid-cols-2 lg:col-span-4">
+                <Text
+                  label={rule.limit === "custom" ? "Your rule" : "Note for players (optional)"}
+                  required={rule.limit === "custom"}
+                  maxLength={200}
+                  value={rule.note ?? ""}
+                  onChange={(note) => change(i, { note })}
+                />
+                <Text
+                  label={rule.limit === "custom" ? "Your rule (Spanish)" : "Note (Spanish)"}
+                  maxLength={200}
+                  value={rule.note_es ?? ""}
+                  onChange={(note_es) => change(i, { note_es })}
+                />
+              </div>
             </fieldset>
             <button
               type="button"

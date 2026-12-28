@@ -24,6 +24,7 @@ vinext, which runs the same Next.js code (`vite.config.mts`, `cloudflare.config.
    cannot be started or cancelled and the new game fields cannot be saved.
    `006_game_showcase.sql` (who a game is for, favorites, queues, the two-player minimum, saved searches) goes right after it.
    Until then favorites are hidden and the admin page cannot save games.
+   `007_game_loader.sql` (tags, chat rules and drafts from agents) goes last. Without it tags and drafts cannot be saved.
    The older site stopped working after `002`: it read parties in a way that is now closed.
 2. **R2.** Create the bucket `tailoredplay-builds`, connect a public address
    (a custom domain: the free `r2.dev` address is limited and only for tests), and
@@ -39,6 +40,11 @@ vinext, which runs the same Next.js code (`vite.config.mts`, `cloudflare.config.
 5. **Publish**, then sign in, and make that account admin in Supabase.
 6. **Games.** In `/admin`, edit the game and upload its Brotli `.zip`. Every upload gets
    its own folder, so players never mix old and new files. Publish a game only after this.
+
+7. **Agents (optional).** To let agents send drafts to the published site, set
+   `AGENT_DRAFTS_ENABLED=true` in the shell that builds and publishes. Cloudflare then asks for
+   `GAME_LOADER_KEY` (32 random characters or more) and `SUPABASE_SERVICE_ROLE_KEY`. Drafts only wait in
+   `/admin`: agents cannot publish. Change the key if it was ever shared.
 
 ## Before selling passes
 The refund terms, both legal buttons and the notice next to the pay button are on the

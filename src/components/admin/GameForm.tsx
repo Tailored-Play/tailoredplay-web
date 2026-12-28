@@ -63,6 +63,19 @@ function showValue(key: keyof GameFields, game: GameFields): string {
   return String(value) || "None";
 }
 
+/** Pictures are compared by looking at them, not by their address. */
+function Value({ field, game }: { field: keyof GameFields; game: GameFields }) {
+  const pictures = field === "thumbnail_url" ? [game.thumbnail_url].filter(Boolean) : field === "screenshots" ? game.screenshots : [];
+  if (!pictures.length) return showValue(field, game);
+  return (
+    <span className="flex flex-wrap gap-2">
+      {pictures.map((src, i) => (
+        <GamePicture key={src} src={src} accent={game.accent_color} alt={`${FIELD_NAMES[field]} ${i + 1}`} className="h-20 w-36 rounded-xl border border-line" />
+      ))}
+    </span>
+  );
+}
+
 export interface OpenGame {
   /** The game as it is on the site, or null for a new one. */
   live: Game | null;
@@ -192,7 +205,8 @@ export function GameForm({
           <h3 id="changes-title" className="text-xl">
             {live ? "What would change" : "What it fills in"}
           </h3>
-          <p className="mt-1 text-ink-soft">{game.source} Nothing is saved yet.</p>
+          <p className="mt-1 break-words">{game.source}</p>
+          <p className="text-ink-soft">Nothing is saved yet.</p>
           {changes.length === 0 && build.length === 0 && <p className="mt-3 font-semibold">Nothing changes.</p>}
           {build.length > 0 && <p className="mt-3 font-semibold">A new Unity build, uploaded when you save.</p>}
           {live && changes.length > 0 && (
@@ -209,8 +223,8 @@ export function GameForm({
                   {changes.map((key) => (
                     <tr key={key} className="border-t border-line align-top">
                       <th scope="row" className="p-2 font-semibold">{FIELD_NAMES[key]}</th>
-                      <td className="whitespace-pre-line break-words p-2 text-ink-soft">{showValue(key, before)}</td>
-                      <td className="whitespace-pre-line break-words p-2">{showValue(key, draft)}</td>
+                      <td className="whitespace-pre-line break-words p-2 text-ink-soft"><Value field={key} game={before} /></td>
+                      <td className="whitespace-pre-line break-words p-2"><Value field={key} game={draft} /></td>
                     </tr>
                   ))}
                 </tbody>

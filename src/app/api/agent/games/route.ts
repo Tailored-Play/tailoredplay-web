@@ -125,7 +125,7 @@ export async function POST(req: Request) {
     const { error } = await catalog.supabase
       .from("game_drafts")
       .upsert(
-        { slug: after.slug, fields, note, author, created_at: new Date().toISOString() },
+        { slug: after.slug, id: crypto.randomUUID(), fields, note, author, created_at: new Date().toISOString() },
         { onConflict: "slug" }
       );
     if (error) throw new Error(error.message);

@@ -79,11 +79,5 @@ export async function getDrafts(): Promise<GameDraft[]> {
 export async function discardDraft(draft: GameDraft): Promise<void> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) return;
-  check(
-    await supabase
-      .from("game_drafts")
-      .delete()
-      .eq("slug", draft.slug)
-      .eq("created_at", draft.created_at)
-  );
+  check(await supabase.from("game_drafts").delete().eq("id", draft.id));
 }

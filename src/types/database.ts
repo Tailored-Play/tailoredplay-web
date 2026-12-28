@@ -75,6 +75,8 @@ export interface ChatRule {
 
 /** What an agent prepared for a game. An admin saves it or discards it. */
 export interface GameDraft {
+  /** Changes when an agent replaces the draft. */
+  id: string;
   slug: string;
   fields: Partial<Game>;
   note: string;
