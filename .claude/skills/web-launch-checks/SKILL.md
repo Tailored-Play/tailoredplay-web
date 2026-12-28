@@ -15,7 +15,7 @@ Other agents share this checkout, so test a private copy, not `web/` itself.
 |---|---|
 | `party-loop.js` | storage writes per second in an idle party (should be 0), that a guest cannot end the game, page errors |
 | `game-run.js` | host and guest load Abyssal Relics, session handshake, return to podium. Needs `public/builds/abyssal-relics` |
-| `ui-a11y.js` | axe violations on a phone-sized screen for every page and window, and that windows keep focus and close with Escape |
+| `ui-a11y.js` | axe violations on every page in English and Spanish, on a computer and a phone, that windows keep focus and close with Escape, and saves `ui-*.png` pictures to look at |
 | `phone-landscape.js` | the game fills a phone held sideways, asks to turn an upright one, and survives turning. Needs the Abyssal Relics build |
 | `api-probes.sh` | unauthenticated upload, path traversal, forged webhooks, headers. Writes a probe file: private copy only |
 | `fake-supabase.js` | fake backend on port 3056 that counts requests (`GET /count`). Applies no RLS, so it proves nothing about security |
@@ -24,13 +24,14 @@ Other agents share this checkout, so test a private copy, not `web/` itself.
 | `two-devices.js` | host and guest in separate browsers: lost messages, dropped connection, reload, full round. Same setup as `passes-flow.js`, plus the Abyssal Relics build |
 | `game-upload.js` | the admin page uploads a Unity `.zip`; a refused upload keeps the old version. Same setup as `passes-flow.js`, plus the two notes at the top of the file |
 | `fake-r2.mjs` | stand-in for the game file storage, port 3058 |
-| `passes-flow.js` | sign-in, promo codes, payment, refund and the admin page, end to end against stand-ins |
+| `passes-flow.js` | sign-in, promo codes, payment, starting and returning a pass, cancellation requests, refunds and the admin page, end to end against stand-ins |
 
 For `passes-flow.js`, run from the copy (it must contain `.claude` and `supabase`):
 1. `node .claude/skills/web-launch-checks/scripts/test-supabase.mjs` (real migrations and access rules, port 3056)
-2. Build with `NEXT_PUBLIC_SUPABASE_URL=http://localhost:3056 NEXT_PUBLIC_SUPABASE_ANON_KEY=stub`.
+2. Build with `NEXT_PUBLIC_SUPABASE_URL=http://localhost:3056 NEXT_PUBLIC_SUPABASE_ANON_KEY=stub` and any test values for the three `NEXT_PUBLIC_SELLER_*`.
 3. Start with those plus `SUPABASE_SERVICE_ROLE_KEY=service-key PAYMENTS_ENABLED=true NEXT_PUBLIC_APP_URL=<address> MERCADOPAGO_ACCESS_TOKEN=stub MERCADOPAGO_WEBHOOK_SECRET=stub` and `NODE_OPTIONS=--require=<path to fake-mercadopago.cjs>`.
-4. Run the script with `BASE` and `WEBHOOK_SECRET=stub`.
+4. Run the script with `BASE` and `WEBHOOK_SECRET=stub`. Restart `test-supabase.mjs` before repeating it.
+Do not run `game-upload.js` beside `two-devices.js`: it replaces the game that the other one plays.
 To check the Cloudflare build instead, use `npm run build:cloudflare` and `preview:cloudflare` with the same values in the copy's `.env.local`. It cannot preload `fake-mercadopago.cjs`, so point the address in `src/lib/payments/mercadopago.ts` of the copy at a local server.
 `web/.env.local` holds the real database: never copy it into a test copy. `CHANNEL=msedge` uses Edge where Chrome is missing.
 Stand-ins cannot prove real emails or real Mercado Pago answers. Repeat with test accounts before launch.

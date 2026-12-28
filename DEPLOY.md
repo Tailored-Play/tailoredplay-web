@@ -18,16 +18,17 @@ vinext, which runs the same Next.js code (`vite.config.mts`, `cloudflare.config.
 - Site files over 25 MiB are refused, so games always go to R2.
 
 ## Order
-1. **Database.** The Supabase project was made by the older site, so `001` must not
-   run again. Mark it as done, then apply the rest:
-   `npx supabase migration repair --status applied 001`, then `npx supabase db push`.
-   `supabase/tests/older-database.test.mjs` proves the update keeps every row.
-   The older site stops working after this: it reads parties in a way that is now closed.
+1. **Database.** The real project has `001` to `004` since 2026-12-28 (a copy from
+   before is in `supabase/backups/`, only on Ale's laptop). `005_site_makeover.sql`
+   is still to be applied, with Ale's go-ahead. Until then the site works, but passes
+   cannot be started or cancelled and the new game fields cannot be saved.
+   The older site stopped working after `002`: it read parties in a way that is now closed.
 2. **R2.** Create the bucket `tailoredplay-builds`, connect a public address
    (a custom domain: the free `r2.dev` address is limited and only for tests), and
    set `r2-cors.json` with the real site address.
 3. **Build settings.** In `.env.local`, or in the build service: the two public Supabase
-   values, `NEXT_PUBLIC_APP_URL` and `NEXT_PUBLIC_R2_PUBLIC_URL`. They are fixed when
+   values, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_R2_PUBLIC_URL` and the three
+   `NEXT_PUBLIC_SELLER_*` values. They are fixed when
    building, so change them and build again.
 4. **Secrets.** Typed into Cloudflare, never into this repository. `cloudflare.config.ts`
    lists them. The payment ones are asked for only when `PAYMENTS_ENABLED=true` is set
@@ -37,5 +38,7 @@ vinext, which runs the same Next.js code (`vite.config.mts`, `cloudflare.config.
    its own folder, so players never mix old and new files. Publish a game only after this.
 
 ## Before selling passes
-The refund terms, the "Botón de arrepentimiento" and "Botón de baja de servicio"
-links, and the notice next to the pay button must be on the site first.
+The refund terms, both legal buttons and the notice next to the pay button are on the
+site. Still needed: the seller's legal name, CUIT and address (real payments are refused
+without them), a consumer-law check of the texts, and one test purchase and refund with
+Mercado Pago test accounts.

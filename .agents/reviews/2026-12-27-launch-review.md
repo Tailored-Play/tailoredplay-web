@@ -245,3 +245,14 @@ Needed from Ale: a Supabase project and an R2 bucket for testing, the hosting ch
 - One Abyssal Relics session loaded for host and guest and returned both to the podium. The guest's session handshake worked. No full match was played today by this review, and headless loading times are not representative.
 - **Not tested:** real Supabase, access rules on a real database, R2, payments, ads, phones, Safari, Firefox, screen readers, slow networks, or more than two players.
 - Working tree before this review: `globals.css` and `platform-store.ts` had uncommitted changes, and `public/builds/abyssal-relics/` was untracked. None were touched.
+
+## Update, 2026-12-28: makeover (branch `web-makeover`)
+Every page was rebuilt in English and Spanish, with game pages, account, cancellation
+pages, refunds and a simpler admin. All checks in `web-launch-checks` pass in a private
+copy, the 67 database tests pass, `npm audit` finds nothing and the Cloudflare build
+completes. On the real database (at `004`) a host and a guest joined, chatted, opened
+Abyssal Relics and reached the standings.
+
+Not proven yet: real sign-in emails, real Mercado Pago, two devices on different
+networks, Cloudflare itself. Waiting for Ale: migration `005`, the R2 bucket and key,
+a domain, an email service, Mercado Pago, AdSense, and the seller's legal details.

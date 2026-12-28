@@ -20,11 +20,17 @@ Read `web/AGENTS.md` and the relevant page in `node_modules/next/dist/docs/` bef
 - `src/lib/store/platform-store.ts`: all data access. Without Supabase keys it uses localStorage plus BroadcastChannel (same browser only). With keys it uses Supabase, but many calls fall back to local data on error.
 - `src/providers/AuthProvider.tsx`: anonymous profile and monetization settings; reloads on every platform event.
 - `src/app/party/[invite_code]/page.tsx`: lobby, game and podium. `src/components/unity/UnityGameCanvas.tsx`: game embed, bridge, ads and developer tools.
-- `src/app/api/`: checkout, payment webhook, uploads, scores (the client does not call scores).
+- `src/providers/LanguageProvider.tsx`: `t("English", "Español")` for every text a player sees. Keep both languages.
+- `src/app/globals.css`: colours and the shared classes (`btn`, `card`, `field`, `link`).
+- `src/lib/passes.ts`, `src/components/account/`: passes. A bought pass waits until the host starts it; started passes are not refundable.
+- `src/components/admin/`: one panel per admin tab. Games come from the database, so a new game needs no code.
+- `design-drafts/`: two other looks for the home page, only to compare.
+- `src/app/api/`: checkout, admin refund, payment webhook, uploads, scores (the client does not call scores).
 - `supabase/migrations/`: schema and access rules.
 
 ## Traps
 - `writeLocal` notifies listeners in the same tab too, so writing from an effect that reacts to those events loops forever.
+- The real database can be one migration behind the code; see `DEPLOY.md`.
 - `profile` is a new object after each refresh. Depend on `profile.id`.
 - UI checks such as `profile.role` are not security. Enforce in the API route or in RLS.
 - `NEXT_PUBLIC_*` values are fixed at build time.
