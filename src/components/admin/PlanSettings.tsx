@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { percentOff, PLAN_TITLES } from "@/lib/passes";
+import { percentOff, PLAN_TITLES, todayInArgentina } from "@/lib/passes";
 import { updateMonetizationSettings } from "@/lib/store/platform-store";
 import { MonetizationSettings } from "@/types/database";
 
@@ -10,21 +10,21 @@ const PLANS = [
     title: PLAN_TITLES.party_pass_24h,
     available: "plan_party_pass_enabled",
     price: "party_pass_price_ars",
-    sale: "party_pass_sale_price_ars",
+    column: "party_pass",
     rewards: "plan_party_pass_grants_rewarded_free",
   },
   {
     title: PLAN_TITLES.pro_monthly,
     available: "plan_pro_monthly_enabled",
     price: "pro_monthly_price_ars",
-    sale: "pro_monthly_sale_price_ars",
+    column: "pro_monthly",
     rewards: "plan_pro_monthly_grants_rewarded_free",
   },
   {
     title: PLAN_TITLES.lifetime,
     available: "plan_lifetime_enabled",
     price: "lifetime_price_ars",
-    sale: "lifetime_sale_price_ars",
+    column: "lifetime",
     rewards: "plan_lifetime_grants_rewarded_free",
   },
 ] as const;
@@ -105,8 +105,20 @@ export function PlanSettings({
             </label>
             <SaleFields
               price={values[plan.price]}
-              sale={values[plan.sale] ?? null}
-              onChange={(sale) => change({ [plan.sale]: sale })}
+              sale={{
+                price: values[`${plan.column}_sale_price_ars`] ?? null,
+                startsOn: values[`${plan.column}_sale_starts_on`] ?? "",
+                endsOn: values[`${plan.column}_sale_ends_on`] ?? "",
+                showsPercent: values[`${plan.column}_sale_shows_percent`] ?? true,
+              }}
+              onChange={(sale) =>
+                change({
+                  [`${plan.column}_sale_price_ars`]: sale.price,
+                  [`${plan.column}_sale_starts_on`]: sale.startsOn || null,
+                  [`${plan.column}_sale_ends_on`]: sale.endsOn || null,
+                  [`${plan.column}_sale_shows_percent`]: sale.showsPercent,
+                })
+              }
             />
             <label className="mt-1 flex min-h-11 items-center gap-2">
               <input
@@ -136,6 +148,14 @@ export function PlanSettings({
   );
 }
 
+interface Sale {
+  /** Null when the pass is not on sale. */
+  price: number | null;
+  startsOn: string;
+  endsOn: string;
+  showsPercent: boolean;
+}
+
 /** The sale price and its discount are one number seen two ways: changing one changes the other. */
 function SaleFields({
   price,
@@ -143,22 +163,38 @@ function SaleFields({
   onChange,
 }: {
   price: number;
-  /** Null when the pass is not on sale. */
-  sale: number | null;
-  onChange: (sale: number | null) => void;
+  sale: Sale;
+  onChange: (sale: Sale) => void;
 }) {
+  const set = (update: Partial<Sale>) => onChange({ ...sale, ...update });
+  const today = todayInArgentina();
+  const state =
+    !sale.startsOn || !sale.endsOn
+      ? "Choose both days. The shop shows them, as the law asks."
+      : today < sale.startsOn
+        ? "This sale has not started yet."
+        : today > sale.endsOn
+          ? "This sale is over. People pay the normal price."
+          : "This sale runs today.";
+
   return (
     <>
       <label className="mt-1 flex min-h-11 items-center gap-2">
         <input
           type="checkbox"
-          checked={sale !== null}
-          onChange={(e) => onChange(e.target.checked ? salePrice(price, FIRST_DISCOUNT) : null)}
+          checked={sale.price !== null}
+          onChange={(e) =>
+            set(
+              e.target.checked
+                ? { price: salePrice(price, FIRST_DISCOUNT), startsOn: today, endsOn: "" }
+                : { price: null, startsOn: "", endsOn: "" }
+            )
+          }
           className="h-5 w-5 accent-play"
         />
         On sale
       </label>
-      {sale !== null && (
+      {sale.price !== null && (
         <div className="grid grid-cols-2 gap-3">
           <label className="block font-semibold">
             Sale price in ARS
@@ -168,8 +204,8 @@ function SaleFields({
               min={1}
               max={price - 1}
               step={1}
-              value={sale || ""}
-              onChange={(e) => onChange(Number(e.target.value))}
+              value={sale.price || ""}
+              onChange={(e) => set({ price: Number(e.target.value) })}
               className="field mt-1 font-normal"
             />
           </label>
@@ -180,10 +216,41 @@ function SaleFields({
               min={0}
               max={99}
               step={1}
-              value={sale && price > sale ? percentOff(price, sale) : ""}
-              onChange={(e) => onChange(salePrice(price, Math.min(99, Number(e.target.value))))}
+              value={sale.price && price > sale.price ? percentOff(price, sale.price) : ""}
+              onChange={(e) => set({ price: salePrice(price, Math.min(99, Number(e.target.value))) })}
               className="field mt-1 font-normal"
             />
+          </label>
+          <label className="block font-semibold">
+            First day
+            <input
+              type="date"
+              required
+              value={sale.startsOn}
+              onChange={(e) => set({ startsOn: e.target.value })}
+              className="field mt-1 font-normal"
+            />
+          </label>
+          <label className="block font-semibold">
+            Last day
+            <input
+              type="date"
+              required
+              min={sale.startsOn}
+              value={sale.endsOn}
+              onChange={(e) => set({ endsOn: e.target.value })}
+              className="field mt-1 font-normal"
+            />
+          </label>
+          <p className="col-span-2 text-ink-soft">{state}</p>
+          <label className="col-span-2 flex min-h-11 items-center gap-2">
+            <input
+              type="checkbox"
+              checked={sale.showsPercent}
+              onChange={(e) => set({ showsPercent: e.target.checked })}
+              className="h-5 w-5 accent-play"
+            />
+            Show the discount percentage in the shop
           </label>
         </div>
       )}

@@ -7,6 +7,8 @@ import {
   PassQuote,
   Person,
   PlanType,
+  MonetizationSettings,
+  PassColumn,
   Profile,
   PromoCode,
 } from "@/types/database";
@@ -45,6 +47,20 @@ export const codeErrorText = (
 /** How much less a price is, in whole percents and never more than it really is. */
 export const percentOff = (list: number, price: number) =>
   Math.floor(((list - price) * 100) / list);
+
+/** Today in Argentina, like 2026-12-28. Sales start and end by this day. */
+export const todayInArgentina = () =>
+  new Date().toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
+
+/** The sale of a pass, or null when none runs today. */
+export function currentSale(settings: MonetizationSettings, pass: PassColumn) {
+  const price = settings[`${pass}_sale_price_ars`];
+  const startsOn = settings[`${pass}_sale_starts_on`];
+  const endsOn = settings[`${pass}_sale_ends_on`];
+  const today = todayInArgentina();
+  if (!price || !startsOn || !endsOn || today < startsOn || today > endsOn) return null;
+  return { price, startsOn, endsOn, showsPercent: settings[`${pass}_sale_shows_percent`] ?? true };
+}
 
 export const hasActivePass = (profile: Profile | null) =>
   Boolean(
@@ -152,13 +168,18 @@ export async function listPromoCodes(): Promise<PromoCode[]> {
 export const createPromoCode = (
   code: Pick<
     PromoCode,
-    "code" | "percent_off" | "plan_type" | "max_uses" | "expires_at" | "note"
+    "code" | "percent_off" | "plan_type" | "max_uses" | "expires_at" | "note" | "stacks_with_sale"
   >
 ) => run<void>(client().from("promo_codes").insert(code));
 
 export const setPromoCodeActive = (id: string, isActive: boolean) =>
   run<void>(
     client().from("promo_codes").update({ is_active: isActive }).eq("id", id)
+  );
+
+export const setPromoCodeStacks = (id: string, stacks: boolean) =>
+  run<void>(
+    client().from("promo_codes").update({ stacks_with_sale: stacks }).eq("id", id)
   );
 
 export const listAllOrders = () =>

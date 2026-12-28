@@ -11,6 +11,7 @@ import {
   revokePasses,
   setDiscount,
   setPromoCodeActive,
+  setPromoCodeStacks,
 } from "@/lib/passes";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
 import { Person, PlanType, PromoCode } from "@/types/database";
@@ -26,6 +27,7 @@ const EMPTY_CODE = {
   maxUses: "",
   lastDay: "",
   note: "",
+  stacks: false,
 };
 
 /** Promo codes, and free passes or discounts for chosen people. */
@@ -82,6 +84,8 @@ export function PassesPanel({ onChanged }: { onChanged: () => void }) {
           ? new Date(`${draft.lastDay}T23:59:59`).toISOString()
           : null,
         note: draft.note.trim(),
+        // A database without migration 009 lacks this column, and "no" is its default
+        ...(draft.stacks && { stacks_with_sale: true }),
       });
       setDraft(EMPTY_CODE);
     }, `Code ${code} is ready.`);
@@ -193,6 +197,15 @@ export function PassesPanel({ onChanged }: { onChanged: () => void }) {
               className={`${inputClass} mt-1`}
             />
           </label>
+          <label className="flex min-h-11 items-center gap-2 sm:col-span-2">
+            <input
+              type="checkbox"
+              checked={draft.stacks}
+              onChange={(e) => setDraft({ ...draft, stacks: e.target.checked })}
+              className="h-5 w-5 accent-play"
+            />
+            Also works on top of a sale price
+          </label>
           <button
             type="submit"
             className="btn btn-play sm:col-span-2 sm:justify-self-start"
@@ -211,6 +224,7 @@ export function PassesPanel({ onChanged }: { onChanged: () => void }) {
                 <strong className="text-lg">{c.code}</strong>{" "}
                 {c.percent_off === 100 ? "Free" : `${c.percent_off}% off`},{" "}
                 {c.plan_type ? PLAN_TITLES[c.plan_type] : "any pass"}
+                {c.stacks_with_sale && ", on top of sales"}
                 <span className="mt-0.5 block text-ink-soft">
                   Used {c.uses}
                   {c.max_uses ? ` of ${c.max_uses}` : ""}
@@ -219,18 +233,32 @@ export function PassesPanel({ onChanged }: { onChanged: () => void }) {
                   {c.note && `. ${c.note}`}
                 </span>
               </span>
-              <button
-                type="button"
-                onClick={() =>
-                  act(
-                    () => setPromoCodeActive(c.id, !c.is_active),
-                    `Code ${c.code} is ${c.is_active ? "off" : "on"}.`
-                  )
-                }
-                className={buttonClass}
-              >
-                {c.is_active ? "Turn off" : "Turn on"}
-              </button>
+              <span className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    act(
+                      () => setPromoCodeStacks(c.id, !c.stacks_with_sale),
+                      `Code ${c.code} ${c.stacks_with_sale ? "no longer works" : "now works"} on top of sales.`
+                    )
+                  }
+                  className={buttonClass}
+                >
+                  {c.stacks_with_sale ? "Stop stacking with sales" : "Stack with sales"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    act(
+                      () => setPromoCodeActive(c.id, !c.is_active),
+                      `Code ${c.code} is ${c.is_active ? "off" : "on"}.`
+                    )
+                  }
+                  className={buttonClass}
+                >
+                  {c.is_active ? "Turn off" : "Turn on"}
+                </button>
+              </span>
             </li>
           ))}
         </ul>

@@ -51,8 +51,9 @@ export function useLang(): { lang: Lang; t: Translate } {
 export const formatArs = (amount: number) =>
   `$${amount.toLocaleString("es-AR", { maximumFractionDigits: 0 })} ARS`;
 
+/** Takes a moment, or a day like 2026-12-28, which is the same day everywhere. */
 export const formatDate = (iso: string, lang: Lang) =>
-  new Date(iso).toLocaleDateString(lang === "es" ? "es-AR" : "en-GB", {
+  new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString(lang === "es" ? "es-AR" : "en-GB", {
     day: "numeric",
     month: "long",
     year: "numeric",

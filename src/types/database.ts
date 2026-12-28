@@ -22,7 +22,18 @@ export interface Profile {
   created_at: string;
 }
 
-export interface MonetizationSettings {
+/** The start of each pass's columns in the settings. */
+export type PassColumn = "party_pass" | "pro_monthly" | "lifetime";
+/** No price means no sale. Days are like 2026-12-28. All missing without migration 009. */
+type PassSales = {
+  [K in `${PassColumn}_sale_price_ars`]?: number | null;
+} & {
+  [K in `${PassColumn}_sale_${"starts" | "ends"}_on`]?: string | null;
+} & {
+  [K in `${PassColumn}_sale_shows_percent`]?: boolean;
+};
+
+export interface MonetizationSettings extends PassSales {
   id: number;
   ads_enabled_globally: boolean;
   enable_web_banners: boolean;
@@ -38,14 +49,10 @@ export interface MonetizationSettings {
   plan_lifetime_grants_rewarded_free: boolean;
   party_pass_price_usd: number;
   party_pass_price_ars: number;
-  /** Empty when the pass is not on sale, and in a database without migration 009. */
-  party_pass_sale_price_ars?: number | null;
   pro_monthly_price_usd: number;
   pro_monthly_price_ars: number;
-  pro_monthly_sale_price_ars?: number | null;
   lifetime_price_usd: number;
   lifetime_price_ars: number;
-  lifetime_sale_price_ars?: number | null;
   updated_at: string;
 }
 
@@ -195,10 +202,11 @@ export interface EntitlementLog {
 
 export interface PassQuote {
   plan_type: PlanType;
-  /** People can buy it. A lower price for a while is `sale_price_ars`. */
+  /** People can buy it. A lower price for a while is `sale_applies`. */
   on_sale: boolean;
   list_price_ars: number;
-  sale_price_ars?: number | null;
+  /** The price is the sale's, also when a code lowers it further. */
+  sale_applies?: boolean;
   /** False when no code was given, or when another discount is at least as good. */
   code_applies?: boolean;
   percent_off: number;
@@ -251,6 +259,8 @@ export interface PromoCode {
   max_uses: number | null;
   expires_at: string | null;
   is_active: boolean;
+  /** Also lowers a sale price. Missing without migration 009. */
+  stacks_with_sale?: boolean;
   note: string;
   uses: number;
 }

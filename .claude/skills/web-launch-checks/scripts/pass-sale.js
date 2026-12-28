@@ -1,4 +1,4 @@
-// Sales of passes: the admin's price and discount, the shop, and what is charged.
+// Sales of passes: price, discount and days, codes that stack, the shop, and what is charged.
 // Same setup as passes-flow.js, and runs after it, never before. Env: BASE, SUPA, THEME.
 const { chromium } = require("playwright-core");
 const axe = require("fs").readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
@@ -9,6 +9,10 @@ const check = (name, ok, extra = "") => {
   if (!ok) failures++;
   console.log(ok ? "ok  " : "FAIL", name, ok ? "" : extra);
 };
+const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
+const dayFromNow = (n) => new Date(Date.parse(`${today}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+const longDate = (d, locale) =>
+  new Date(`${d}T12:00:00`).toLocaleDateString(locale === "es-AR" ? "es-AR" : "en-GB", { day: "numeric", month: "long", year: "numeric" });
 const sql = async (statement) =>
   (await fetch(`${SUPA}/sql`, { method: "POST", body: JSON.stringify({ sql: statement }) })).json();
 
@@ -34,8 +38,9 @@ const sql = async (statement) =>
   };
   const settings = async () => (await sql("select * from monetization_settings"))[0];
 
-  await sql("update monetization_settings set plan_party_pass_enabled = false, plan_pro_monthly_enabled = false, plan_lifetime_enabled = false, party_pass_sale_price_ars = null, pro_monthly_sale_price_ars = null, lifetime_sale_price_ars = null, party_pass_price_ars = 9900, pro_monthly_price_ars = 29000");
+  await sql("update monetization_settings set plan_party_pass_enabled = false, plan_pro_monthly_enabled = false, plan_lifetime_enabled = false, party_pass_sale_price_ars = null, pro_monthly_sale_price_ars = null, lifetime_sale_price_ars = null, party_pass_sale_shows_percent = true, party_pass_price_ars = 9900, pro_monthly_price_ars = 29000");
   await sql("insert into promo_codes (code, percent_off) values ('SALE10', 10), ('SALE60', 60) on conflict do nothing");
+  await sql("delete from promo_codes where code = 'STACK20'");
   const admin = await open("sale-admin@example.com");
   await sql("update profiles set role = 'admin' where id = (select id from auth.users where email = 'sale-admin@example.com')");
   const openSettings = async () => {
@@ -63,10 +68,37 @@ const sql = async (statement) =>
   check("a sale price that is not lower is refused", (await saved.count()) === 0 && (await settings()).party_pass_sale_price_ars === null);
   await day.getByLabel("Sale discount in %").fill("25");
   await save.click();
+  await admin.waitForTimeout(600);
+  check("a sale without a last day is refused", (await saved.count()) === 0);
+  check("the first day is today", (await day.getByLabel("First day").inputValue()) === today);
+  await day.getByLabel("Last day").fill(dayFromNow(-1));
+  await save.click();
+  await admin.waitForTimeout(600);
+  check("a last day before the first is refused", (await saved.count()) === 0);
+  await day.getByLabel("Last day").fill(dayFromNow(6));
+  await day.getByText("This sale runs today.").waitFor();
+  await save.click();
   await saved.waitFor();
   check("the sale is saved", Number((await settings()).party_pass_sale_price_ars) === 7425);
   await a11y(admin, "admin prices");
-  await admin.screenshot({ path: "sale-admin.png" });
+  await day.scrollIntoViewIfNeeded();
+  await day.screenshot({ path: "sale-admin.png" });
+
+  await admin.getByRole("button", { name: "Codes and people" }).click();
+  await admin.getByLabel("Code", { exact: false }).first().fill("stack20");
+  await admin.getByLabel(/Discount in % \(/).fill("20");
+  await admin.getByLabel("Also works on top of a sale price").check();
+  await admin.getByRole("button", { name: "Create code" }).click();
+  await admin.getByText("Code STACK20 is ready.").waitFor();
+  const row = admin.locator("li", { hasText: "SALE10" });
+  await row.getByRole("button", { name: "Stack with sales" }).click();
+  await row.getByText("on top of sales").waitFor();
+  await row.getByRole("button", { name: "Stop stacking with sales" }).click();
+  await row.getByRole("button", { name: "Stack with sales" }).waitFor();
+  const stacks = await sql("select code, stacks_with_sale s from promo_codes where code in ('SALE10', 'STACK20') order by 1");
+  check("each code says if it stacks", !stacks[0].s && stacks[1].s, JSON.stringify(stacks));
+  await a11y(admin, "admin codes");
+  await admin.screenshot({ path: "sale-codes.png" });
 
   await Promise.all([["en-US", "buyer"], ["es-AR", "comprador"]].map(async ([locale, name]) => {
     const t = (en, es) => (locale === "es-AR" ? es : en);
@@ -74,12 +106,13 @@ const sql = async (statement) =>
     await buyer.goto(`${BASE}/passes`);
     const card = buyer.getByRole("button", { name: /24/ }).first();
     await buyer.getByRole("button", { name: t("Pay with Mercado Pago", "Pagar con Mercado Pago") }).waitFor();
-    await card.getByText(t("On sale", "Oferta")).waitFor();
+    await card.getByText(t("On sale", "Oferta"), { exact: true }).waitFor();
     const shows = async (...texts) => {
       const text = await card.innerText();
       return texts.every((x) => text.includes(x)) || console.log(text) === 0;
     };
     check(`${name}: the shop shows both prices`, await shows("9.900", "7.425", "25%"));
+    check(`${name}: the shop shows both days`, await shows(longDate(today, locale), longDate(dayFromNow(6), locale)));
     check(`${name}: the other pass has no sale`, (await buyer.getByText(t("On sale", "Oferta"), { exact: true }).count()) === 1);
     const month = buyer.getByRole("button", { name: /30/ }).first();
     await month.click();
@@ -94,11 +127,14 @@ const sql = async (statement) =>
     check(`${name}: a worse code keeps the sale price`, await shows("7.425"));
     await a11y(buyer, `${name} shop`);
     await buyer.screenshot({ path: `sale-shop-${name}.png` });
+    await apply("stack20");
+    await card.getByText("40%").waitFor();
+    check(`${name}: a stacking code lowers the sale price`, await shows("9.900", "5.940", t("On sale", "Oferta")));
     await apply("sale60");
     await card.getByText("60%").waitFor();
     check(`${name}: a better code wins over the sale`, await shows("3.960"));
     check(`${name}: a code that applies is not called unused`, (await buyer.getByText(t("the code stays unused", "el código queda sin usar")).count()) === 0);
-    check(`${name}: and it is no longer called a sale`, (await card.getByText(t("On sale", "Oferta")).count()) === 0);
+    check(`${name}: and it is no longer called a sale`, (await card.getByText(t("On sale", "Oferta"), { exact: true }).count()) === 0);
     await buyer.reload();
     await card.getByText("25%").waitFor();
     await buyer.route("https://mp.invalid/**", (r) => r.fulfill({ body: "checkout" }));
@@ -108,7 +144,35 @@ const sql = async (statement) =>
     check(`${name}: the sale price is charged`, Number(order.amount_ars) === 7425 && Number(order.list_price_ars) === 9900, JSON.stringify(order));
   }));
 
+  // The percentage hides, and only the percentage
   await openSettings();
+  await day.getByLabel("Show the discount percentage in the shop").uncheck();
+  await save.click();
+  await saved.waitFor();
+  const visitor = await open("sale-visitor@example.com");
+  await visitor.goto(`${BASE}/passes`);
+  const visitorCard = visitor.getByRole("button", { name: /24/ }).first();
+  await visitorCard.getByText("On sale").waitFor();
+  await visitor.waitForTimeout(800);
+  const plain = await visitorCard.innerText();
+  check("without the percentage, prices and days stay", !plain.includes("%") && plain.includes("7.425") && plain.includes("9.900") && plain.includes("Sale from"), plain);
+
+  // Before its first day and after its last one, a sale is not there
+  for (const [when, from, to, note] of [
+    ["future", 2, 5, "This sale has not started yet."],
+    ["past", -5, -1, "This sale is over."],
+  ]) {
+    await day.getByLabel("First day").fill(dayFromNow(from));
+    await day.getByLabel("Last day").fill(dayFromNow(to));
+    await day.getByText(note).waitFor();
+    await save.click();
+    await saved.waitFor();
+    await visitor.reload();
+    await visitor.getByRole("button", { name: "Pay with Mercado Pago" }).waitFor();
+    await visitor.waitForTimeout(800);
+    const text = await visitorCard.innerText();
+    check(`a ${when} sale does not show`, text.includes("9.900") && !text.includes("7.425") && !text.includes("On sale"), text);
+  }
   await day.getByLabel("On sale", { exact: true }).uncheck();
   await save.click();
   await saved.waitFor();

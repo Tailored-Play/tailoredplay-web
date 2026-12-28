@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { SignIn } from "@/components/account/SignIn";
-import { formatArs, useLang } from "@/lib/i18n";
-import { codeErrorText, percentOff, planTitle, quotePass } from "@/lib/passes";
+import { formatArs, formatDate, useLang } from "@/lib/i18n";
+import { codeErrorText, currentSale, percentOff, planTitle, quotePass } from "@/lib/passes";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
 import { useAuth } from "@/providers/AuthProvider";
 import { PassQuote, PlanType } from "@/types/database";
@@ -17,7 +17,7 @@ export function PassShop({
   inviteCode?: string;
   onGranted: () => void;
 }) {
-  const { t } = useLang();
+  const { lang, t } = useLang();
   const { profile, monetization } = useAuth();
   const [chosenPlan, setChosenPlan] = useState<PlanType | null>(null);
   const [codeDraft, setCodeDraft] = useState("");
@@ -34,7 +34,7 @@ export function PassShop({
         "Para un evento. Sin publicidad para nadie en tus fiestas durante 24 horas."
       ),
       ars: monetization.party_pass_price_ars,
-      sale: monetization.party_pass_sale_price_ars,
+      sale: currentSale(monetization, "party_pass"),
       isAvailable: monetization.plan_party_pass_enabled,
     },
     {
@@ -44,7 +44,7 @@ export function PassShop({
         "Para juntarse seguido. 30 días, un solo pago, sin renovación."
       ),
       ars: monetization.pro_monthly_price_ars,
-      sale: monetization.pro_monthly_sale_price_ars,
+      sale: currentSale(monetization, "pro_monthly"),
       isAvailable: monetization.plan_pro_monthly_enabled,
     },
     {
@@ -54,7 +54,7 @@ export function PassShop({
         "Sin publicidad en ninguna fiesta que organices."
       ),
       ars: monetization.lifetime_price_ars,
-      sale: monetization.lifetime_sale_price_ars,
+      sale: currentSale(monetization, "lifetime"),
       isAvailable: monetization.plan_lifetime_enabled,
     },
     // A code may give a pass that nobody can buy
@@ -133,12 +133,12 @@ export function PassShop({
         <div className="grid gap-4 sm:grid-cols-[repeat(auto-fit,minmax(13rem,1fr))]">
           {plans.map((p) => {
             const isSelected = plan === p.id;
-            const [list, price] =
+            const [list, price, isSale] =
               isSelected && isQuoteReady
-                ? [quote.list_price_ars, quote.amount_ars]
-                : [p.ars, p.sale ?? p.ars];
+                ? [quote.list_price_ars, quote.amount_ars, quote.sale_applies === true]
+                : [p.ars, p.sale?.price ?? p.ars, p.sale !== null];
             const isDiscounted = price < list;
-            const isSale = isDiscounted && price === p.sale;
+            const showsPercent = !isSale || p.sale?.showsPercent !== false;
             return (
               <button
                 key={p.id}
@@ -166,9 +166,17 @@ export function PassShop({
                   )}
                   {price === 0 ? t("Free", "Gratis") : formatArs(price)}
                 </span>
-                {percentOff(list, price) > 0 && (
+                {showsPercent && percentOff(list, price) > 0 && (
                   <span className="font-semibold">
                     {percentOff(list, price)}% {t("off", "de descuento")}
+                  </span>
+                )}
+                {isSale && p.sale && (
+                  <span>
+                    {t(
+                      `Sale from ${formatDate(p.sale.startsOn, lang)} to ${formatDate(p.sale.endsOn, lang)}`,
+                      `Oferta del ${formatDate(p.sale.startsOn, lang)} al ${formatDate(p.sale.endsOn, lang)}`
+                    )}
                   </span>
                 )}
               </button>

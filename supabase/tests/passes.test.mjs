@@ -202,36 +202,71 @@ test("players cannot list codes, change orders or see other people's", async () 
   assert.equal((await as(GUEST, "select * from pass_orders")).length, 0);
 });
 
+const TODAY = "(now() at time zone 'America/Argentina/Buenos_Aires')::date";
+/** Puts the 30-day pass (29000) on sale, by default around today. */
+const setSale = (price, from = `${TODAY} - 1`, to = `${TODAY} + 1`) =>
+  as(ADMIN, `update monetization_settings set pro_monthly_sale_price_ars = ${price},
+    pro_monthly_sale_starts_on = ${from}, pro_monthly_sale_ends_on = ${to} where id = 1`);
+
 test("the lowest price applies: sale, code or personal discount", async () => {
-  await as(ADMIN, "update monetization_settings set pro_monthly_sale_price_ars = 20000 where id = 1");
+  await setSale(20000);
   await as(ADMIN, `insert into promo_codes (code, percent_off, plan_type) values ('SMALL', 10, null), ('BETTER', 60, null), ('GIFT', 100, 'pro_monthly')`);
   await db.exec(`delete from user_discounts; insert into user_discounts (user_id, percent_off) values ('${FRIEND}', 40)`);
 
   const plain = await quote(BUYER, "pro_monthly");
-  assert.deepEqual([plain.list_price_ars, plain.sale_price_ars, plain.amount_ars, plain.percent_off], [29000, 20000, 20000, 31]);
+  assert.deepEqual([plain.list_price_ars, plain.sale_applies, plain.amount_ars, plain.percent_off], [29000, true, 20000, 31]);
 
   const small = await quote(BUYER, "pro_monthly", "SMALL");
   assert.deepEqual([small.amount_ars, small.code_applies, small.code_error], [20000, false, null], "a worse code stays unused");
-  const big = await quote(BUYER, "pro_monthly", "BETTER");
-  assert.equal(big.amount_ars, 11600);
-  assert.equal(big.code_applies, true);
+  const better = await quote(BUYER, "pro_monthly", "BETTER");
+  assert.deepEqual([better.amount_ars, better.code_applies, better.sale_applies, better.percent_off], [11600, true, false, 60]);
   assert.equal((await quote(BUYER, "pro_monthly", "GIFT")).amount_ars, 0);
   assert.equal((await quote(FRIEND, "pro_monthly")).amount_ars, 17400);
   assert.equal((await quote(BUYER, "pro_monthly", "NOPE")).code_error, "not_found");
-  assert.equal((await quote(BUYER, "party_pass_24h")).sale_price_ars, null);
+  assert.equal((await quote(BUYER, "party_pass_24h")).sale_applies, false);
 
   await db.exec(`delete from pass_orders where user_id = '${BUYER}' and status = 'pending'`);
   const o = await order(BUYER, "pro_monthly");
   assert.deepEqual([Number(o.list_price_ars), Number(o.amount_ars), o.percent_off, o.promo_code_id], [29000, 20000, 31, null]);
 });
 
-test("a sale price is lower than the normal one, and only admins set it", async () => {
-  for (const price of [29000, 30000, 0]) {
-    await assert.rejects(
-      as(ADMIN, `update monetization_settings set pro_monthly_sale_price_ars = ${price} where id = 1`),
-      /monetization_sale_prices_check/
-    );
+test("a code that stacks lowers the sale price further, the others do not", async () => {
+  await as(ADMIN, "update promo_codes set stacks_with_sale = true where code in ('SMALL', 'GIFT')");
+  const both = await quote(BUYER, "pro_monthly", "SMALL");
+  assert.deepEqual([both.amount_ars, both.code_applies, both.sale_applies, both.percent_off], [18000, true, true, 37]);
+  // A personal discount never adds up, and wins when it is better than sale and code together
+  const friend = await quote(FRIEND, "pro_monthly", "SMALL");
+  assert.deepEqual([friend.amount_ars, friend.code_applies, friend.sale_applies], [17400, false, false]);
+  const gift = await quote(BUYER, "pro_monthly", "GIFT");
+  assert.deepEqual([gift.amount_ars, gift.code_applies], [0, true]);
+
+  const o = await order(BUYER, "pro_monthly", "SMALL");
+  assert.equal(Number(o.amount_ars), 18000);
+  assert.ok(o.promo_code_id, "the use of the code counts");
+  // Without a sale it is a normal code
+  assert.equal((await quote(BUYER, "party_pass_24h", "SMALL")).amount_ars, 8910);
+});
+
+test("a sale runs from its first day to the end of its last day", async () => {
+  const price = async () => (await quote(BUYER, "pro_monthly")).amount_ars;
+  for (const [from, to, expected] of [
+    [`${TODAY}`, `${TODAY}`, 20000],
+    [`${TODAY} + 1`, `${TODAY} + 5`, 29000],
+    [`${TODAY} - 5`, `${TODAY} - 1`, 29000],
+  ]) {
+    await setSale(20000, from, to);
+    assert.equal(await price(), expected, `${from} to ${to}`);
   }
+  assert.equal((await quote(BUYER, "pro_monthly", "SMALL")).amount_ars, 26100, "a stacking code after the sale");
+});
+
+test("a sale needs a lower price and both days, and only admins set it", async () => {
+  await setSale(20000);
+  const broken = /monetization_sales_check/;
+  for (const price of [29000, 30000, 0]) await assert.rejects(setSale(price), broken);
+  await assert.rejects(setSale(20000, "null"), broken);
+  await assert.rejects(setSale(20000, TODAY, "null"), broken);
+  await assert.rejects(setSale(20000, TODAY, `${TODAY} - 1`), broken);
   await as(BUYER, "update monetization_settings set pro_monthly_sale_price_ars = 1").catch(() => {});
   assert.equal(Number((await one("select pro_monthly_sale_price_ars p from monetization_settings")).p), 20000);
 });
