@@ -20,7 +20,7 @@ Read `web/AGENTS.md` and the relevant page in `node_modules/next/dist/docs/` bef
 - `src/lib/store/platform-store.ts`: all data access. Without Supabase keys it uses localStorage plus BroadcastChannel (same browser only). With keys it uses Supabase, but many calls fall back to local data on error.
 - `src/providers/AuthProvider.tsx`: anonymous profile and monetization settings; reloads on every platform event.
 - `src/app/party/[invite_code]/page.tsx`: lobby, game and podium. `src/components/unity/UnityGameCanvas.tsx`: game embed, bridge, ads and developer tools.
-- `src/providers/LanguageProvider.tsx`: `t("English", "Español")` for every text a player sees. Keep both languages.
+- `src/lib/i18n.ts`: `t("English", "Español")` for every text a player sees. Keep both languages.
 - `src/app/globals.css`: colours and the shared classes (`btn`, `card`, `field`, `link`).
 - `src/lib/passes.ts`, `src/components/account/`: passes. A bought pass waits until the host starts it; started passes are not refundable.
 - `src/components/admin/`: one panel per admin tab. Games come from the database, so a new game needs no code.
