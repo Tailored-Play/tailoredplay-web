@@ -85,10 +85,18 @@ export const NEW_GAME: GameFields = {
 };
 
 type Check = (value: unknown) => string | null;
+/** Control characters and broken emoji, which the database refuses. */
+const UNSAVABLE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ud800-\udfff]/u;
 const text =
   (max: number): Check =>
   (v) =>
-    typeof v !== "string" ? "must be text" : v.length > max ? `must have at most ${max} characters` : null;
+    typeof v !== "string"
+      ? "must be text"
+      : v.length > max
+        ? `must have at most ${max} characters`
+        : UNSAVABLE.test(v)
+          ? "has hidden characters that cannot be saved"
+          : null;
 const whole =
   (min: number, max: number): Check =>
   (v) =>
@@ -101,10 +109,10 @@ const oneOf =
     options.includes(v as string) ? null : `must be one of: ${options.join(", ")}`;
 const yesNo: Check = (v) => (typeof v === "boolean" ? null : "must be true or false");
 
-/** Files on this site or on a secure address. Never a script or a data address. */
+/** Files on this site or on a secure address. Never a script or a data address, nor a way out of a folder. */
 const isAddress = (v: unknown) =>
-  typeof v === "string" && v.length <= 500 && (/^https:\/\/[^\s"'<>]+$/.test(v) || /^\/(?!\/)[^\s"'<>\\]*$/.test(v));
-const address: Check = (v) => (v === "" || isAddress(v) ? null : "must start with https:// or /");
+  typeof v === "string" && v.length <= 500 && !UNSAVABLE.test(v) && !/\.\.|%2e/i.test(v) && (/^https:\/\/[^\s"'<>]+$/.test(v) || /^\/(?!\/)[^\s"'<>\\]*$/.test(v));
+const address: Check = (v) => (v === "" || isAddress(v) ? null : "must be a plain address that starts with https:// or /");
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -135,7 +143,7 @@ const FIELD_CHECKS: Record<keyof GameFields, Check> = {
   screenshots: (v) =>
     Array.isArray(v) && v.length <= 12 && v.every(isAddress)
       ? null
-      : "must be a list of up to 12 addresses that start with https:// or /",
+      : "must be a list of up to 12 plain addresses that start with https:// or /",
   min_players: whole(MIN_PLAYERS, 100),
   max_players: whole(MIN_PLAYERS, 100),
   ideal_duration_mins: whole(1, 600),
@@ -313,7 +321,8 @@ export function readSheet(sheet: unknown, knownTags?: string[]): Sheet {
   const fields: Record<string, unknown> = {};
 
   for (const [key, value] of Object.entries(rest)) {
-    if (Object.hasOwn(RENAMED, key)) problems.push(`${key} is not part of a sheet, use ${RENAMED[key]}`);
+    if (key === "__proto__") problems.push("__proto__ is not a field of a game");
+    else if (Object.hasOwn(RENAMED, key)) problems.push(`${key} is not part of a sheet, use ${RENAMED[key]}`);
     else if (key === "is_published") problems.push("is_published is not part of a sheet: an admin publishes the game");
     else fields[key] = key === "how_to_play" ? joinSteps(value) : value;
   }
@@ -324,7 +333,7 @@ export function readSheet(sheet: unknown, knownTags?: string[]): Sheet {
   }
 
   const isFile = (value: unknown): value is string =>
-    typeof value === "string" && !isAddress(value) && isPicture(value) && !value.split(/[\\/]/).includes("..");
+    typeof value === "string" && !/^[\\/]|:/.test(value) && isPicture(value) && !value.split(/[\\/]/).includes("..");
   if (cover !== undefined) {
     if (isAddress(cover)) fields.thumbnail_url = cover;
     else if (isFile(cover)) files.cover = cover;
@@ -394,4 +403,18 @@ const plain = (value: unknown): string =>
 /** The fields that differ, so saving never touches the others. */
 export function changedFields(before: GameFields, after: GameFields): Array<keyof GameFields> {
   return GAME_FIELDS.filter((key) => plain(before[key]) !== plain(after[key]));
+}
+
+/** Only what is new in some fields, so a draft that waits cannot bring back older values of the rest. */
+export function onlyChanges(before: GameFields, fields: Partial<GameFields>): Partial<GameFields> {
+  const changed = changedFields(before, applyFields(before, fields));
+  const kept = Object.fromEntries(
+    Object.entries(fields).filter(([key]) => key === "slug" || changed.includes(key as keyof GameFields))
+  ) as Partial<GameFields>;
+  if (kept.translations) {
+    const old: Record<string, string | undefined> = { ...before.translations.es };
+    const es = Object.entries(kept.translations.es ?? {}).filter(([key, value]) => value !== old[key]);
+    kept.translations = { es: Object.fromEntries(es) };
+  }
+  return kept;
 }

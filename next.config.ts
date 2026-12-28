@@ -39,6 +39,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Unity builds pass through here only on a developer's machine
+  ...(process.env.NODE_ENV === "development" && { experimental: { proxyClientMaxBodySize: "500mb" } }),
   async headers() {
     return [
       {

@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  applyFields, changedFields, checkChatRules, checkFields, checkGame, missingParts, NEW_GAME, readSheet, toSheet,
+  applyFields, changedFields, checkChatRules, checkFields, checkGame, missingParts, NEW_GAME, onlyChanges, readSheet, toSheet,
 } from "../../src/lib/game-sheet.ts";
 import { findUnityBuild } from "../../src/lib/unity-zip.ts";
 
@@ -49,6 +49,15 @@ test("a short sheet changes only what it names", () => {
   assert.equal(after.translations.es.description, "Un buceo.");
 });
 
+test("a draft keeps only what it changes", () => {
+  const game = applyFields(NEW_GAME, readSheet(FULL, TAGS).fields);
+  const { fields } = readSheet({ ...FULL, max_players: 7, es: { ...FULL.es, tagline: "Otra." } }, TAGS);
+  assert.deepEqual(onlyChanges(game, fields), {
+    slug: "deep-cards", max_players: 7, translations: { es: { tagline: "Otra." } },
+  });
+  assert.equal(checkFields({ title: "Emoji 🎲 and\nlines" }).length, 0);
+});
+
 test("mistakes are named", () => {
   const wrong = [
     [{}, /slug is missing/], [{ slug: "Bad Slug" }, /slug must/], [{ slug: "x", titel: "Typo" }, /titel is not a field/],
@@ -57,10 +66,12 @@ test("mistakes are named", () => {
     [{ slug: "x", cover: "cover.svg" }, /cover must/], [{ slug: "x", cover: "../../secret.png" }, /cover must/],
     [{ slug: "x", cover: "javascript:alert(1)" }, /cover must/], [{ slug: "x", r2_base_url: "https://evil.example" }, /not part of a sheet/],
     [{ slug: "x", es: { title: "No" } }, /es.title is not a known text/], [{ slug: "x", accent_color: "red" }, /colour/],
+    [{ slug: "x", cover: "/art/%2E%2e/x.webp" }, /cover must/], [{ slug: "x", title: "a\u0000b" }, /hidden characters/],
+    [{ slug: "x", tagline: "\ud83d" }, /hidden characters/], [JSON.parse('{"slug":"x","__proto__":{}}'), /__proto__ is not/],
     [{ slug: "x", constructor: 1 }, /constructor is not a field/], [[], /JSON object/], [null, /JSON object/],
   ];
   for (const [sheet, problem] of wrong) assert.match(readSheet(sheet, TAGS).problems.join("\n"), problem);
-  assert.match(checkFields({ r2_base_url: "//evil.example/x" }).join(), /r2_base_url must start/);
+  assert.match(checkFields({ r2_base_url: "//evil.example/x" }).join(), /r2_base_url must be a plain address/);
   assert.match(checkGame({ ...NEW_GAME, slug: "x", title: "X", min_players: 5, max_players: 4 }).join(), /max_players must be/);
   assert.match(checkGame(NEW_GAME).join(), /title is missing/);
 });

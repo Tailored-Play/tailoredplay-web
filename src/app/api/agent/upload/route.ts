@@ -23,7 +23,7 @@ export async function POST(req: Request) {
     const files = await Promise.all(
       fileNames.map(async (fileName: unknown) => ({
         fileName,
-        ...(await createUploadTarget({ slug, version, fileName })),
+        ...(await createUploadTarget({ slug, version, fileName, isOnce: true })),
       }))
     );
     return Response.json({ version, files });

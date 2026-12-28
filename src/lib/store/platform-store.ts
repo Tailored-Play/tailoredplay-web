@@ -578,24 +578,32 @@ export async function setFavorite(
   writeLocal(STORAGE_KEYS.FAVORITES, isFavorite ? [gameId, ...others] : others);
 }
 
-/** Adds or changes a game. Fields that are left out keep their value. */
+/** Adds a game, or changes the one with the same id. Fields that are left out keep their value. */
 export async function saveGame(
-  game: Partial<Game> & { title: string; slug: string }
+  game: Partial<Game> & ({ id: string } | { title: string; slug: string })
 ): Promise<void> {
   const supabase = getSupabaseBrowserClient();
   if (supabase) {
     // Tags live in their own table
     const { tags, ...columns } = game;
-    const { data, error } = await (game.id
-      ? supabase.from("games").update(columns).eq("id", game.id)
-      : supabase.from("games").insert(columns)
-    ).select("id");
+    // A database update must name something, also when only the tags change
+    const table = supabase.from("games");
+    const hasColumns = Object.keys(columns).some((key) => key !== "id");
+    const { data, error } = !game.id
+      ? await table.insert(columns as { title: string; slug: string }).select("id")
+      : hasColumns
+        ? await table.update(columns).eq("id", game.id).select("id")
+        : await table.select("id").eq("id", game.id);
     if (error?.code === "23505") throw new Error("Another game already uses this address name");
     if (error) throw new Error(error.message);
     if (!data?.length) throw new Error("This game no longer exists, or your account is not an admin");
     if (tags) {
       const result = await supabase.rpc("set_game_tags", { p_game: data[0].id, p_tags: tags });
-      if (result.error) throw new Error(`The game is saved, but not its tags. ${result.error.message}`);
+      if (result.error) {
+        // Half a new game would block its own address when saving again
+        if (!game.id) await supabase.from("games").delete().eq("id", data[0].id);
+        throw new Error(`${game.id ? "Everything is saved except the tags. " : ""}${result.error.message}`);
+      }
     }
     return;
   }
@@ -612,7 +620,7 @@ export async function saveGame(
     STORAGE_KEYS.GAMES,
     game.id
       ? games.map((g) => (g.id === game.id ? { ...g, ...game } : g))
-      : [completeGame({ ...created, ...game }), ...games]
+      : [completeGame({ ...created, slug: "", ...game }), ...games]
   );
 }
 

@@ -7,6 +7,7 @@ import {
   GameFields,
   missingParts,
   NEW_GAME,
+  onlyChanges,
   toSheet,
 } from "@/lib/game-sheet";
 import { completeGame } from "@/lib/games";
@@ -111,10 +112,11 @@ export async function POST(req: Request) {
     // An admin's yes must not bring files, least of all scripts, from somewhere else
     const known = new Set([before.r2_base_url, before.thumbnail_url, ...before.screenshots]);
     const folder = `${gameFolder(after.slug)}/`;
-    const isOurs = (address: string) =>
-      !address || known.has(address) || ((address.startsWith(folder) || address.startsWith("/art/")) && !address.includes(".."));
+    const isIn = (parent: string, address: string) =>
+      address.startsWith(parent) && /^[a-zA-Z0-9_-][\w.-]*(\/[a-zA-Z0-9_-][\w.-]*)*$/.test(address.slice(parent.length));
     for (const address of [after.r2_base_url, after.thumbnail_url, ...after.screenshots]) {
-      if (!isOurs(address)) problems.push(`${address} is not on this site: upload the file with the draft`);
+      const isArt = address !== after.r2_base_url && isIn("/art/", address);
+      if (address && !known.has(address) && !isArt && !isIn(folder, address)) problems.push(`${address} is not on this site: upload the file with the draft`);
     }
     if (problems.length) return Response.json({ error: "The draft has mistakes", problems }, { status: 400 });
 
@@ -125,7 +127,7 @@ export async function POST(req: Request) {
     const { error } = await catalog.supabase
       .from("game_drafts")
       .upsert(
-        { slug: after.slug, id: crypto.randomUUID(), fields, note, author, created_at: new Date().toISOString() },
+        { slug: after.slug, id: crypto.randomUUID(), fields: live ? onlyChanges(live, fields) : fields, note, author, created_at: new Date().toISOString() },
         { onConflict: "slug" }
       );
     if (error) throw new Error(error.message);

@@ -15,9 +15,10 @@ import {
   NEW_GAME,
   toSlug,
 } from "@/lib/game-sheet";
-import { saveGame } from "@/lib/store/platform-store";
+import { getTags, saveGame } from "@/lib/store/platform-store";
 import { findUnityBuild, readGamePack, UnityBuildFile } from "@/lib/unity-zip";
-import { newVersion, uploadGameFile, uploadImage } from "@/lib/upload";
+import { newVersion, shrinkImage, uploadGameFile, uploadImage } from "@/lib/upload";
+import { useUnsavedGuard } from "@/lib/use-unsaved-guard";
 import { ChatRule, Game, GameTag } from "@/types/database";
 
 const FIELD_NAMES: Record<keyof GameFields, string> = {
@@ -49,12 +50,35 @@ const FIELD_NAMES: Record<keyof GameFields, string> = {
   sort_order: "Place in the list",
 };
 
+const EXPERIENCE = { "1": "Never played games before", "2": "Played a few games", "3": "Play often" };
+const PLAY_STYLES = {
+  competitive: "Everyone for themselves",
+  cooperative: "All together against the game",
+  teams: "In teams",
+};
+const SYNC_TYPES = {
+  multiplayer_ngo: "All in the same match",
+  synced_singleplayer: "Each on their own, at the same time",
+};
+const ADS_MODES = {
+  inherit: "Follow the site and the host's pass",
+  force_off: "Never",
+  force_on: "Always, even with a pass",
+};
+
 const showRule = (rule: ChatRule) =>
   `${rule.moment === "event" ? `When the game announces ${rule.event}` : CHAT_MOMENTS[rule.moment]}: ${
     rule.limit === "words" ? `${rule.words} words each` : CHAT_LIMITS[rule.limit]
   }${rule.note ? ` (${rule.note})` : ""}`;
 
-function showValue(key: keyof GameFields, game: GameFields): string {
+function showValue(key: keyof GameFields, game: GameFields, tags: GameTag[]): string {
+  if (key === "experience") return EXPERIENCE[String(game.experience) as "1" | "2" | "3"];
+  if (key === "play_style") return PLAY_STYLES[game.play_style];
+  if (key === "sync_type") return SYNC_TYPES[game.sync_type];
+  if (key === "ads_mode") return ADS_MODES[game.ads_mode];
+  if (key === "tags") {
+    return game.tags.map((slug) => tags.find((tag) => tag.slug === slug)?.name ?? slug).join("\n") || "None";
+  }
   if (key === "chat_rules") return game.chat_rules.map(showRule).join("\n") || "None";
   if (key === "translations") return Object.values(game.translations.es ?? {}).filter(Boolean).join("\n") || "None";
   const value = game[key];
@@ -64,9 +88,9 @@ function showValue(key: keyof GameFields, game: GameFields): string {
 }
 
 /** Pictures are compared by looking at them, not by their address. */
-function Value({ field, game }: { field: keyof GameFields; game: GameFields }) {
+function Value({ field, game, tags }: { field: keyof GameFields; game: GameFields; tags: GameTag[] }) {
   const pictures = field === "thumbnail_url" ? [game.thumbnail_url].filter(Boolean) : field === "screenshots" ? game.screenshots : [];
-  if (!pictures.length) return showValue(field, game);
+  if (!pictures.length) return showValue(field, game, tags);
   return (
     <span className="flex flex-wrap gap-2">
       {pictures.map((src, i) => (
@@ -85,17 +109,26 @@ export interface OpenGame {
   source?: string;
 }
 
+/** Whether the page of the game will find a build there. */
+const hasBuild = (game: GameFields) =>
+  fetch(`${game.r2_base_url.replace(/\/$/, "")}/${game.build_file_prefix}.loader.js`, { cache: "no-store" }).then(
+    (response) => response.ok && !response.headers.get("content-type")?.startsWith("text/html"),
+    () => false
+  );
+
 const isUnknownNumber = (value: unknown) => typeof value === "number" && Number.isNaN(value);
 
 /** Everything about a game: texts in both languages, tags, rules, pictures and the Unity build. */
 export function GameForm({
   game,
   tags,
+  onTags,
   onClose,
   onSaved,
 }: {
   game: OpenGame;
   tags: GameTag[];
+  onTags: (tags: GameTag[]) => void;
   onClose: () => void;
   onSaved: (title: string) => Promise<void>;
 }) {
@@ -106,6 +139,16 @@ export function GameForm({
   const [message, setMessage] = useState<string | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
   const [isBusy, setIsBusy] = useState(false);
+
+  const isDirty =
+    draft !== game.fields || build !== game.build || isPublished !== (live?.is_published ?? false);
+  useUnsavedGuard(
+    isBusy
+      ? "This game is still being saved, and leaving does not stop it. Leave anyway?"
+      : isDirty
+        ? "Leave without saving? What you changed here will be lost."
+        : null
+  );
 
   const change = (update: Partial<GameFields>) => setDraft((prev) => ({ ...prev, ...update }));
   const spanish = draft.translations.es ?? {};
@@ -140,7 +183,7 @@ export function GameForm({
     if (!draft.slug) return say("Write the game's name first.");
     void run(async () => {
       const urls: string[] = [];
-      for (const file of files) urls.push(await uploadImage(draft.slug, file));
+      for (const file of files) urls.push(await uploadImage(draft.slug, await shrinkImage(file)));
       if (isCover) change({ thumbnail_url: urls[0] });
       else setDraft((prev) => ({ ...prev, screenshots: [...prev.screenshots, ...urls].slice(0, 12) }));
       say("Picture uploaded. Save the game to keep it.");
@@ -152,12 +195,19 @@ export function GameForm({
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     const next: GameFields = { ...draft, title: draft.title.trim() };
-    const mistakes = checkGame(next, tags.map((tag) => tag.slug));
-    if (mistakes.length) return say("The game was not saved. It has mistakes:", mistakes);
     if (isPublished && missing.needed.length) {
       return say("A published game cannot miss anything it needs. Add this, or turn off Published:", missing.needed);
     }
     void run(async () => {
+      // Tags may have changed in another tab
+      const tagsNow = await getTags();
+      onTags(tagsNow);
+      const mistakes = checkGame(next, tagsNow.map((tag) => tag.slug));
+      if (mistakes.length) return say("The game was not saved. It has mistakes:", mistakes);
+      const isNewAddress = next.r2_base_url !== live?.r2_base_url && !build.length;
+      if (isPublished && !next.coming_soon && isNewAddress && !(await hasBuild(next))) {
+        return say("The game was not saved: there is no Unity build at the address below. Choose the zip instead.");
+      }
       if (build.length) {
         const version = newVersion();
         for (const [i, file] of build.entries()) {
@@ -176,9 +226,8 @@ export function GameForm({
         ...changes,
         ...(live && { id: live.id }),
         ...(live?.is_published !== isPublished && { is_published: isPublished }),
-        title: next.title,
-        slug: next.slug,
-      });
+        ...(!live && { title: next.title, slug: next.slug }),
+      } as Parameters<typeof saveGame>[0]);
       await onSaved(next.title);
     }, "The game was not saved");
   };
@@ -192,10 +241,17 @@ export function GameForm({
   });
 
   return (
-    <form onSubmit={handleSave} className="space-y-6">
+    <form
+      onSubmit={handleSave}
+      // Enter in a text would save a published game half written
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault();
+      }}
+      className="space-y-6"
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-3xl">{live ? `Edit ${live.title}` : "New game"}</h2>
-        <button type="button" onClick={onClose} className="btn btn-small">
+        <button type="button" data-leaves onClick={onClose} className="btn btn-small">
           Back to the list
         </button>
       </div>
@@ -223,8 +279,8 @@ export function GameForm({
                   {changes.map((key) => (
                     <tr key={key} className="border-t border-line align-top">
                       <th scope="row" className="p-2 font-semibold">{FIELD_NAMES[key]}</th>
-                      <td className="whitespace-pre-line break-words p-2 text-ink-soft"><Value field={key} game={before} /></td>
-                      <td className="whitespace-pre-line break-words p-2"><Value field={key} game={draft} /></td>
+                      <td className="whitespace-pre-line break-words p-2 text-ink-soft"><Value field={key} game={before} tags={tags} /></td>
+                      <td className="whitespace-pre-line break-words p-2"><Value field={key} game={draft} tags={tags} /></td>
                     </tr>
                   ))}
                 </tbody>
@@ -321,13 +377,13 @@ export function GameForm({
         <Choice
           label="Needs players who"
           value={String(draft.experience) as "1" | "2" | "3"}
-          options={{ "1": "Never played games before", "2": "Played a few games", "3": "Play often" }}
+          options={EXPERIENCE}
           onChange={(experience) => change({ experience: Number(experience) })}
         />
         <Choice
           label="Against or together"
           value={draft.play_style}
-          options={{ competitive: "Everyone for themselves", cooperative: "All together against the game", teams: "In teams" }}
+          options={PLAY_STYLES}
           onChange={(play_style) => change({ play_style })}
         />
       </section>
@@ -360,13 +416,13 @@ export function GameForm({
           <Choice
             label="How people play"
             value={draft.sync_type}
-            options={{ multiplayer_ngo: "All in the same match", synced_singleplayer: "Each on their own, at the same time" }}
+            options={SYNC_TYPES}
             onChange={(sync_type) => change({ sync_type })}
           />
           <Choice
             label="Ads in this game"
             value={draft.ads_mode}
-            options={{ inherit: "Follow the site and the host's pass", force_off: "Never", force_on: "Always, even with a pass" }}
+            options={ADS_MODES}
             onChange={(ads_mode) => change({ ads_mode })}
           />
           <Count label="Place in the list (low goes first)" min={0} max={100000} {...count("sort_order")} />

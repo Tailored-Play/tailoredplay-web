@@ -56,7 +56,12 @@ const BUILD = ["loader.js", "framework.js.br", "wasm.br", "data.br"];
   const context = await browser.newContext({ bypassCSP: true, viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
   page.setDefaultTimeout(9000);
-  page.on("dialog", (dialog) => dialog.accept());
+  const asked = [];
+  let answer = true;
+  page.on("dialog", (dialog) => {
+    asked.push(dialog.message());
+    return answer ? dialog.accept() : dialog.dismiss();
+  });
   const png = await page.screenshot();
   const packOf = async (sheet, { build = BUILD, art = true } = {}) => {
     const zip = new JSZip();
@@ -101,6 +106,12 @@ const BUILD = ["loader.js", "framework.js.br", "wasm.br", "data.br"];
   for (const word of ["min_players", "nope", "titel", "loader.js", "art/cover.png"]) check(`a bad pack names ${word}`, said.includes(word), said);
   check("a bad pack saves nothing", !(await gameRow("loader-test")));
 
+  const broken = await packOf(SHEET).then((pack) => JSZip.loadAsync(pack.buffer));
+  broken.file("pack/art/one.png", "not a picture");
+  await load({ name: "pack.zip", mimeType: "application/zip", buffer: await broken.generateAsync({ type: "nodebuffer" }) });
+  await status.getByText("one.png is not a picture").waitFor();
+  check("a broken picture is named", true);
+
   // --- A whole game from one pack
   await load(await packOf(SHEET));
   await page.getByRole("heading", { name: "What it fills in" }).waitFor();
@@ -124,11 +135,20 @@ const BUILD = ["loader.js", "framework.js.br", "wasm.br", "data.br"];
   const before = await gameRow("abyssal-relics");
   await page.getByRole("button", { name: "Edit Abyssal Relics" }).click();
   await sql("update games set ideal_duration_mins = 11 where slug = 'abyssal-relics'"); // changed elsewhere meanwhile
+  await sql("update games set title = 'Abyssal Renamed' where slug = 'abyssal-relics'");
   await page.getByLabel("One line about it", { exact: true }).fill("A new line");
+  await page.getByLabel("One line about it", { exact: true }).press("Enter");
+  answer = false;
+  await page.getByRole("button", { name: "Tags", exact: true }).click();
+  await page.getByRole("button", { name: "Back to the list" }).click();
+  await page.getByRole("link", { name: "Help" }).first().click();
+  answer = true;
+  check("leaving with unsaved work asks first", asked.length === 3 && (await page.getByLabel("One line about it", { exact: true }).inputValue()) === "A new line", asked.length);
+  check("Enter in a text does not save", (await gameRow("abyssal-relics")).tagline !== "A new line");
   await save("Abyssal Relics");
   const after = await gameRow("abyssal-relics");
   const changed = Object.keys(before).filter((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]));
-  check("editing changes only what was edited", changed.sort().join() === "ideal_duration_mins,tagline" && after.ideal_duration_mins === 11, changed.join());
+  check("editing changes only what was edited", changed.sort().join() === "ideal_duration_mins,tagline,title" && after.ideal_duration_mins === 11, changed.join());
 
   await load({ name: "short.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ slug: "loader-test", max_players: 7 })) });
   await page.getByRole("heading", { name: "What would change" }).waitFor();
@@ -136,6 +156,27 @@ const BUILD = ["loader.js", "framework.js.br", "wasm.br", "data.br"];
   await save("Loader Test");
   row = await gameRow("loader-test");
   check("and changes nothing else", row.max_players === 7 && row.title === "Loader Test" && (await tagsOf("loader-test")).length === 2);
+
+  const many = Array.from({ length: 12 }, (_, i) => ({ moment: "event", event: `e${i}`, limit: "free", note: "é".repeat(200), note_es: "é".repeat(200) }));
+  await load({ name: "rules.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ slug: "loader-test", chat_rules: many })) });
+  await page.getByRole("heading", { name: "What would change" }).waitFor();
+  await save("Loader Test");
+  check("the longest chat rules fit", (await gameRow("loader-test")).chat_rules.length === 12);
+  await sql(`update games set chat_rules = '${JSON.stringify(SHEET.chat_rules)}' where slug = 'loader-test'`);
+  await page.reload();
+
+  // --- A tag that disappears while a new game is open
+  await sql("insert into game_tags (slug, name, category) values ('short-lived', 'Short lived', 'mood')");
+  await page.reload();
+  await page.getByRole("button", { name: "Add a game by hand" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Second Test");
+  await page.getByRole("button", { name: "Short lived" }).click();
+  await sql("delete from game_tags where slug = 'short-lived'");
+  await page.getByRole("button", { name: "Save game" }).click();
+  await status.getByText("unknown tags: short-lived").waitFor();
+  await page.getByRole("button", { name: "short-lived" }).click();
+  await save("Second Test");
+  check("a tag that disappears does not block a new game", Boolean(await gameRow("second-test")));
 
   // --- Limits and publishing
   await page.getByRole("button", { name: "Edit Loader Test" }).click();
@@ -149,6 +190,12 @@ const BUILD = ["loader.js", "framework.js.br", "wasm.br", "data.br"];
   await status.getByText("a description").waitFor();
   check("an incomplete game is not published, and it says why", (await gameRow("loader-test")).is_published === false);
   await page.locator("label").filter({ hasText: /^Description(?! \(Spanish)/ }).locator("textarea").fill("Text again");
+  const where = await page.getByLabel(/^Where the build is/).inputValue();
+  await page.getByLabel(/^Where the build is/).fill("/nothing-here");
+  await page.getByRole("button", { name: "Save game" }).click();
+  await status.getByText("there is no Unity build").waitFor();
+  check("a made-up build address is not published", (await gameRow("loader-test")).is_published === false);
+  await page.getByLabel(/^Where the build is/).fill(where);
   await page.getByLabel("Players must mute their call").uncheck();
   await save("Loader Test");
   row = await gameRow("loader-test");
@@ -187,9 +234,24 @@ const BUILD = ["loader.js", "framework.js.br", "wasm.br", "data.br"];
   await page.getByRole("button", { name: "Save tag" }).click();
   await page.getByText("Card games is saved.").waitFor();
   check("a renamed tag stays on its games", (await tagsOf("loader-test")).includes("cards"));
+  await page.getByRole("button", { name: "Edit Board" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("card games");
+  await page.getByRole("button", { name: "Save tag" }).click();
+  await page.getByText("There is already a tag called").waitFor();
+  check("two tags cannot have the same name", true);
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Add a tag" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Cards");
+  await page.getByRole("button", { name: "Save tag" }).click();
+  await page.getByText("Cards is saved.").waitFor();
+  await sql("delete from game_tags where slug = 'cards-2'");
+  await page.reload();
+  await page.getByRole("button", { name: "Tags", exact: true }).click();
+  await sql("update game_tags set name_es = 'Mesa' where slug = 'board'");
   await page.getByRole("button", { name: "Move Board up" }).click();
   await page.getByText("Board moved up.").waitFor();
   const types = (await sql("select slug from game_tags where category = 'type' order by sort_order")).map((t) => t.slug);
+  check("moving a tag keeps a newer name", (await sql("select name_es from game_tags where slug = 'board'"))[0].name_es === "Mesa");
   check("tags can be reordered", types[0] === "board" && types[1] === "cards", types.join());
   await page.getByRole("button", { name: "Edit Card games" }).click();
   await shot("tags");
@@ -206,7 +268,6 @@ const BUILD = ["loader.js", "framework.js.br", "wasm.br", "data.br"];
   check("a wrong key is refused", (await agent("/api/agent/games", null, "x".repeat(40))).status === 401);
   check("a wrong key cannot upload", (await agent("/api/agent/upload", { slug: "x", fileNames: ["Build.data"] }, "")).status === 401);
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "pack-"));
-  const live = JSON.stringify(await gameRow("loader-test"));
   check("an agent lists games", cli("list").text.includes("loader-test (Loader Test): published"));
   check("an agent lists tags", cli("tags").text.includes("push-your-luck"));
   check("an agent downloads a sheet", cli("pull", "loader-test", folder).ok);
@@ -216,8 +277,10 @@ const BUILD = ["loader.js", "framework.js.br", "wasm.br", "data.br"];
   fs.writeFileSync(path.join(folder, "new.png"), png);
   for (const name of BUILD) fs.writeFileSync(path.join(folder, `Web.${name}`), name);
   check("a draft needs a note", !cli("send", folder).ok);
+  await sql("update games set max_players = 9 where slug = 'loader-test'"); // the admin, after the agent looked
+  const live = JSON.stringify(await gameRow("loader-test"));
   const sent = cli("send", folder, "--note", "Better line", "--author", "Tester");
-  check("an agent sends a draft with files", sent.ok && sent.text.includes("tagline"), sent.text);
+  check("an agent sends a draft with files", sent.ok && sent.text.includes("tagline") && !sent.text.includes("max_players"), sent.text);
   check("a draft changes nothing on the site", JSON.stringify(await gameRow("loader-test")) === live);
   const refused = async (name, fields, problem) => {
     const answer = await agent("/api/agent/games", { fields });
@@ -227,7 +290,11 @@ const BUILD = ["loader.js", "framework.js.br", "wasm.br", "data.br"];
   await refused("an agent cannot publish", { slug: "loader-test", is_published: true }, "is_published");
   await refused("nor name another game's id", { slug: "loader-test", id: "x" }, "id is not a field");
   await refused("nor bring scripts from elsewhere", { slug: "loader-test", r2_base_url: "https://evil.example/b" }, "not on this site");
-  await refused("nor step out of its folder", { slug: "loader-test", r2_base_url: "/builds/loader-test/../other" }, "not on this site");
+  await refused("nor step out of its folder", { slug: "loader-test", r2_base_url: "/builds/loader-test/../other" }, "");
+  for (const way of ["%2e%2e", "%2E.", "..%2f", ".", "a\\..\\b", "x?y", "x#y"]) {
+    await refused(`nor with ${way}`, { slug: "loader-test", r2_base_url: `/builds/loader-test/${way}/other/v1` }, "");
+  }
+  await refused("nor use pictures as a build", { slug: "loader-test", r2_base_url: "/art/x" }, "not on this site");
   await refused("nor send one player", { slug: "loader-test", min_players: 1 }, "min_players");
   await refused("nor send an unknown tag", { slug: "loader-test", tags: ["nope"] }, "nope");
   await refused("nor a new game without a name", { slug: "brand-new" }, "title");
@@ -242,6 +309,7 @@ const BUILD = ["loader.js", "framework.js.br", "wasm.br", "data.br"];
   check("an agent cannot replace the files of a live game", overwrite.status === 400 && (await (await fileOf(`${row.r2_base_url}/Build.loader.js`)).text()) === "loader.js");
 
   await page.getByRole("button", { name: "Games", exact: true }).click();
+  await sql("update games set ideal_duration_mins = 33 where slug = 'loader-test'"); // while the draft waits
   await page.getByRole("button", { name: "Review loader-test" }).click();
   await page.getByRole("heading", { name: "What would change" }).waitFor();
   await page.getByText("Prepared by Tester: Better line").waitFor();
@@ -249,7 +317,7 @@ const BUILD = ["loader.js", "framework.js.br", "wasm.br", "data.br"];
   await shot("review");
   await save("Loader Test");
   row = await gameRow("loader-test");
-  check("accepting a draft saves it", row.tagline === "From an agent" && row.r2_base_url.includes("/agent-") && row.is_published);
+  check("accepting a draft saves it", row.tagline === "From an agent" && row.r2_base_url.includes("/agent-") && row.is_published && row.max_players === 9 && row.ideal_duration_mins === 33);
   check("the draft is gone afterwards", (await sql("select * from game_drafts")).length === 0);
   await agent("/api/agent/games", { fields: { slug: "loader-test", tagline: "Unwanted" }, note: "n" });
   await page.reload();

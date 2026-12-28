@@ -12,6 +12,7 @@ do not write to the `games` table directly.
 ## Steps
 1. `node scripts/game.mjs list`, then `tags`.
 2. For a game that exists: `node scripts/game.mjs pull <game> <folder>` and edit `<folder>/game.json`.
+   Keep the hidden `.pulled.json` beside it: with it, only what you changed is sent.
    For a new one: copy the closest sheet of `game-packs/`.
 3. Put the pictures next to `game.json`, and the Unity web build if it changed (or point `--build` at it).
 4. `node scripts/game.mjs check <folder>` until it finds nothing wrong.

@@ -63,22 +63,23 @@ export function TagsPanel() {
     const name = draft.name.trim();
     const old = tags.find((tag) => tag.id === draft.id);
     const last = Math.max(0, ...inCategory(draft.category).map((tag) => tag.sort_order));
-    const isMoved = !old || old.category !== draft.category;
     // Games and saved searches know a tag by its slug, so a new name keeps it
-    const slug = old?.slug ?? toSlug(name).slice(0, 40).replace(/-$/, "");
-    if (!slug) {
-      setMessage("The name needs letters or numbers.");
-      return;
+    const base = toSlug(name).slice(0, 36).replace(/-$/, "");
+    if (!base) return setMessage("The name needs letters or numbers.");
+    if (tags.some((tag) => tag.id !== draft.id && tag.name.toLowerCase() === name.toLowerCase())) {
+      return setMessage(`There is already a tag called ${name}. To join two tags, edit one and merge it.`);
     }
+    // A renamed tag may still hold the slug of its first name
+    let slug = base;
+    for (let i = 2; tags.some((tag) => tag.slug === slug); i++) slug = `${base}-${i}`;
+    const texts = { name, name_es: draft.name_es.trim() };
+    const place = { category: draft.category, sort_order: last + 10 };
     void run(async () => {
-      await saveTag({
-        ...(old && { id: old.id }),
-        slug,
-        name,
-        name_es: draft.name_es.trim(),
-        category: draft.category,
-        sort_order: isMoved ? last + 10 : old.sort_order,
-      });
+      await saveTag(
+        old
+          ? { id: old.id, ...texts, ...(old.category !== draft.category && place) }
+          : { slug, ...texts, ...place }
+      );
       return `${name} is saved.`;
     });
   };
@@ -90,7 +91,7 @@ export function TagsPanel() {
     void run(async () => {
       for (const [i, item] of list.entries()) {
         const sort_order = (i + 1) * 10;
-        if (item.sort_order !== sort_order) await saveTag({ ...item, sort_order });
+        if (item.sort_order !== sort_order) await saveTag({ id: item.id, sort_order });
       }
       return `${tag.name} moved ${by < 0 ? "up" : "down"}.`;
     });

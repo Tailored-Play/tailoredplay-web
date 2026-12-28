@@ -8,7 +8,7 @@ import { parseArgs } from "node:util";
 
 // Node reads the site's own TypeScript, and says so each time
 process.removeAllListeners("warning");
-const { applyFields, checkGame, missingParts, NEW_GAME, readSheet } = await import("../src/lib/game-sheet.ts");
+const { applyFields, checkGame, missingParts, NEW_GAME, onlyChanges, readSheet } = await import("../src/lib/game-sheet.ts");
 const { findUnityBuild } = await import("../src/lib/unity-zip.ts");
 
 const HELP = `Commands, from the website's folder:
@@ -24,6 +24,7 @@ A pack is a folder with game.json, its pictures and, if it changed, the Unity we
 The key comes from GAME_LOADER_KEY, here or in .env.local.`;
 
 class Stop extends Error {}
+const PULLED = ".pulled.json";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const env = path.join(root, ".env.local");
 if (existsSync(env)) process.loadEnvFile(env);
@@ -131,10 +132,11 @@ async function upload(slug, files) {
     const bytes = files[i].bytes ?? (await readFile(files[i].path));
     console.log(`Sending ${files[i].name}, ${(bytes.length / 1024 / 1024).toFixed(1)} MB`);
     if (target.mode === "r2_presigned") {
-      const { contentType, contentEncoding, cacheControl } = target.headers;
+      const { contentType, contentEncoding, cacheControl, ifNoneMatch } = target.headers;
       const put = await fetch(target.uploadUrl, {
         method: "PUT",
         headers: {
+          ...(ifNoneMatch && { "If-None-Match": ifNoneMatch }),
           "Content-Type": contentType,
           "Cache-Control": cacheControl,
           ...(contentEncoding && { "Content-Encoding": contentEncoding }),
@@ -183,6 +185,8 @@ const commands = {
     const { sheet } = await ask(`/api/agent/games?slug=${encodeURIComponent(slug)}`);
     await mkdir(folder, { recursive: true });
     await writeFile(target, `${JSON.stringify(sheet, null, 2)}\n`, { flag: "wx" });
+    // Remembers how the game was, so sending this sheet never undoes what others change meanwhile
+    await writeFile(path.join(folder, PULLED), JSON.stringify(sheet));
     console.log(`Wrote ${target}`);
   },
   async check(folder) {
@@ -198,7 +202,12 @@ const commands = {
   async send(folder) {
     need(key, "the key in GAME_LOADER_KEY");
     need(values.note.trim(), "what changes and why with --note");
-    const { fields, files, pictures, build } = await commands.check(folder);
+    const pack = await commands.check(folder);
+    const { files, pictures, build } = pack;
+    const pulled = path.join(folder, PULLED);
+    const base = existsSync(pulled) ? readSheet(JSON.parse(await readFile(pulled, "utf8"))).fields : null;
+    const fields =
+      base?.slug === pack.fields.slug ? onlyChanges(applyFields(NEW_GAME, base), pack.fields) : pack.fields;
 
     if (pictures.size) {
       const names = [...pictures.keys()];

@@ -5,12 +5,12 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { GameDraft, GameTag } from "@/types/database";
 
 const check = ({ error }: { error: { code?: string; message: string } | null }) => {
-  if (error?.code === "23505") throw new Error("Another tag already uses this name");
+  if (error?.code === "23505") throw new Error("Another tag already has this name");
   if (error) throw new Error(error.message);
 };
 
-/** Adds a tag, or changes the one with the same id. */
-export async function saveTag(tag: Omit<GameTag, "id"> & { id?: string }): Promise<void> {
+/** Adds a tag, or changes the one with the same id. Parts that are left out keep their value. */
+export async function saveTag(tag: (Partial<GameTag> & { id: string }) | (Omit<GameTag, "id"> & { id?: undefined })): Promise<void> {
   const supabase = getSupabaseBrowserClient();
   if (supabase) {
     const { id, ...columns } = tag;
@@ -22,14 +22,10 @@ export async function saveTag(tag: Omit<GameTag, "id"> & { id?: string }): Promi
     return;
   }
   changeLocalTags((tags, games) => {
-    if (tags.some((t) => t.slug === tag.slug && t.id !== tag.id)) {
-      throw new Error("Another tag already uses this name");
-    }
-    const saved = { ...tag, id: tag.id ?? crypto.randomUUID() };
-    return {
-      tags: tag.id ? tags.map((t) => (t.id === tag.id ? saved : t)) : [...tags, saved],
-      games,
-    };
+    const next = tag.id
+      ? tags.map((t) => (t.id === tag.id ? { ...t, ...tag } : t))
+      : [...tags, { ...(tag as Omit<GameTag, "id">), id: crypto.randomUUID() }];
+    return { tags: next, games };
   }, await getTags());
 }
 

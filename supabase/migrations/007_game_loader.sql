@@ -12,7 +12,7 @@ alter table public.games
   add column if not exists chat_rules jsonb not null default '[]'::jsonb;
 alter table public.games drop constraint if exists games_chat_rules_check;
 alter table public.games add constraint games_chat_rules_check
-  check (jsonb_typeof(chat_rules) = 'array' and pg_column_size(chat_rules) <= 8000);
+  check (jsonb_typeof(chat_rules) = 'array' and pg_column_size(chat_rules) <= 30000);
 
 -- -----------------------------------------------------------------------------
 -- 2. TAGS
@@ -25,6 +25,8 @@ create table if not exists public.game_tags (
   category text not null check (category in ('type', 'mood', 'activity', 'occasion')),
   sort_order int not null default 100
 );
+
+create unique index if not exists idx_game_tags_name on public.game_tags (lower(trim(name)));
 
 create table if not exists public.game_tag_links (
   game_id uuid not null references public.games(id) on delete cascade,
@@ -141,7 +143,7 @@ create table if not exists public.game_drafts (
   slug text primary key check (slug ~ '^[a-z0-9-]{1,64}$'),
   -- New for every version, so nobody accepts or discards a draft they did not see
   id uuid not null default gen_random_uuid(),
-  fields jsonb not null check (jsonb_typeof(fields) = 'object' and pg_column_size(fields) <= 60000),
+  fields jsonb not null check (jsonb_typeof(fields) = 'object' and pg_column_size(fields) <= 150000),
   note text not null default '' check (length(note) <= 1000),
   author text not null default '' check (length(author) <= 80),
   created_at timestamptz not null default now()

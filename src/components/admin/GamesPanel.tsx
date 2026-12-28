@@ -9,7 +9,7 @@ import { discardDraft, getDrafts } from "@/lib/game-admin";
 import { applyFields, checkGame, GameFields, missingParts, NEW_GAME, readSheet, toSheet } from "@/lib/game-sheet";
 import { deleteGame, getGames, getTags } from "@/lib/store/platform-store";
 import { readGamePack } from "@/lib/unity-zip";
-import { uploadImage } from "@/lib/upload";
+import { shrinkImage, uploadImage } from "@/lib/upload";
 import { Game, GameDraft, GameTag } from "@/types/database";
 
 type State = "published" | "coming_soon" | "hidden";
@@ -82,20 +82,25 @@ export function GamesPanel() {
       const pack = await readGamePack(file);
       // The newest games and tags, in case another tab or an agent changed them
       const now = await load();
-      if (!pack.sheet && !pack.problems.length) {
+      if (pack.sheet === undefined && !pack.problems.length) {
         return say("This pack has no game.json. To change only the Unity build, edit the game and choose the zip there.");
       }
-      const { fields, files, problems: mistakes } = pack.sheet
+      const { fields, files, problems: mistakes } = pack.sheet !== undefined
         ? readSheet(pack.sheet, now.tags.map((tag) => tag.slug))
         : { fields: {}, files: {}, problems: [] };
       const all = [...pack.problems, ...mistakes];
 
-      const pictures = new Map<string, File>();
+      const pictures = new Map<string, Blob>();
       for (const name of [files.cover, ...(files.pictures ?? [])]) {
         if (!name || /^(https:\/)?\//.test(name)) continue;
         const picture = await pack.picture(name);
-        if (picture) pictures.set(name, picture);
-        else all.push(`${name} is not in the pack`);
+        if (!picture) all.push(`${name} is not in the pack`);
+        else {
+          await shrinkImage(picture).then(
+            (blob) => pictures.set(name, blob),
+            (err: Error) => all.push(err.message)
+          );
+        }
       }
       const live = now.games.find((g) => g.slug === fields.slug) ?? null;
       if (!all.length) all.push(...checkGame(applyFields<GameFields>(live ?? NEW_GAME, fields)));
@@ -118,16 +123,18 @@ export function GamesPanel() {
       });
     }, "Could not load the pack");
 
-  const handleReview = (draft: GameDraft) => {
-    const live = games.find((g) => g.slug === draft.slug) ?? null;
-    show({
-      live,
-      fields: applyFields<GameFields>(live ?? NEW_GAME, draft.fields),
-      build: [],
-      source: `Prepared by ${draft.author || "an agent"}: ${draft.note || "no note."}`,
-      from: draft,
-    });
-  };
+  const handleReview = (draft: GameDraft) =>
+    void run(async () => {
+      const now = await load();
+      const live = now.games.find((g) => g.slug === draft.slug) ?? null;
+      show({
+        live,
+        fields: applyFields<GameFields>(live ?? NEW_GAME, draft.fields),
+        build: [],
+        source: `Prepared by ${draft.author || "an agent"}: ${draft.note || "no note."}`,
+        from: draft,
+      });
+    }, "Could not open the draft");
 
   const handleDiscard = (draft: GameDraft) => {
     if (!window.confirm(`Discard the draft of ${draft.slug}? The game itself does not change.`)) return;
@@ -158,7 +165,7 @@ export function GamesPanel() {
   };
 
   if (open) {
-    return <GameForm game={open} tags={tags} onClose={() => setOpen(null)} onSaved={handleSaved} />;
+    return <GameForm game={open} tags={tags} onTags={setTags} onClose={() => setOpen(null)} onSaved={handleSaved} />;
   }
 
   const tagName = new Map(tags.map((tag) => [tag.slug, `${tag.name} ${tag.name_es}`]));

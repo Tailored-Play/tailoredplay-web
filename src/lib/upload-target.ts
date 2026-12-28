@@ -21,7 +21,7 @@ export class UploadError extends Error {
 export interface UploadTarget {
   mode: "r2_presigned" | "local_fallback";
   uploadUrl?: string;
-  headers: { contentType: string; contentEncoding?: string; cacheControl: string };
+  headers: { contentType: string; contentEncoding?: string; cacheControl: string; ifNoneMatch?: "*" };
   r2BaseUrl: string;
 }
 
@@ -64,9 +64,11 @@ export async function createUploadTarget(names: {
   slug: unknown;
   version: unknown;
   fileName: unknown;
+  /** Then the address works once, so a file cannot change after an admin looked at it. */
+  isOnce?: boolean;
 }): Promise<UploadTarget> {
   const { slug, version, fileName } = checkNames(names.slug, names.version, names.fileName);
-  const headers = fileHeaders(fileName);
+  const headers = { ...fileHeaders(fileName), ...(names.isOnce && { ifNoneMatch: "*" as const }) };
   const r2BaseUrl = `${gameFolder(slug)}/${version}`;
   const accountId = process.env.R2_ACCOUNT_ID;
   const accessKeyId = process.env.R2_ACCESS_KEY_ID;
@@ -92,6 +94,7 @@ export async function createUploadTarget(names: {
     ContentType: headers.contentType,
     ...(headers.contentEncoding && { ContentEncoding: headers.contentEncoding }),
     CacheControl: headers.cacheControl,
+    ...(headers.ifNoneMatch && { IfNoneMatch: headers.ifNoneMatch }),
   });
   return {
     mode: "r2_presigned",

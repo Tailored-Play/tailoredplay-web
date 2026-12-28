@@ -50,7 +50,7 @@ export function findUnityBuild(names: string[]): {
 }
 
 export interface GamePack {
-  /** What game.json says, or null in a zip with only a Unity build. */
+  /** What game.json says, or undefined in a zip with only a Unity build. */
   sheet: unknown;
   build: UnityBuildFile[];
   problems: string[];
@@ -88,7 +88,7 @@ export async function readGamePack(file: File): Promise<GamePack> {
   const folder = sheets.length ? sheets[0].slice(0, -"game.json".length) : "";
   const parsed = sheets.length
     ? parseSheet(await entries.get(sheets[0])!.async("string"))
-    : { sheet: null, problems: [] };
+    : { sheet: undefined, problems: [] };
   return {
     sheet: parsed.sheet,
     build,
@@ -104,6 +104,6 @@ function parseSheet(json: string): { sheet: unknown; problems: string[] } {
   try {
     return { sheet: JSON.parse(json.replace(/^\uFEFF/, "")), problems: [] };
   } catch (err) {
-    return { sheet: null, problems: [`game.json cannot be read: ${(err as Error).message}`] };
+    return { sheet: undefined, problems: [`game.json cannot be read: ${(err as Error).message}`] };
   }
 }
