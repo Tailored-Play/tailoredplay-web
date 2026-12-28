@@ -39,6 +39,7 @@ import { UnityGameCanvas } from "@/components/unity/UnityGameCanvas";
 import { WebBannerAdSlot } from "@/components/ads/AdOverlayController";
 import { HostUpgradeModal } from "@/components/ads/HostUpgradeModal";
 import { useLang } from "@/lib/i18n";
+import { nextInLineup } from "@/lib/showcase";
 
 export default function PartyRoomPage() {
   const params = useParams<{ invite_code: string }>();
@@ -259,6 +260,15 @@ export default function PartyRoomPage() {
     [games]
   );
 
+  const lineup = useMemo(
+    () =>
+      (party?.game_queue ?? []).flatMap(
+        (id) => playableGames.find((g) => g.id === id) ?? []
+      ),
+    [party?.game_queue, playableGames]
+  );
+  const playedIds = useMemo(() => new Set(scores.map((s) => s.game_id)), [scores]);
+
   const changeParty = async (updates: Partial<Party>) => {
     if (!party) return;
     try {
@@ -314,10 +324,11 @@ export default function PartyRoomPage() {
     });
   };
 
-  const handleReturnToLobby = async () => {
+  const handleReturnToLobby = async (nextGame?: Game) => {
     if (!party || !isHost) return;
     await changeParty({
       status: "lobby",
+      ...(nextGame && { current_game_id: nextGame.id }),
       current_round: (party.current_round || 1) + 1,
       network_room_code: null,
     });
@@ -480,7 +491,7 @@ export default function PartyRoomPage() {
                 onPublishRelayCode={handlePublishRelayCode}
                 onSubmitScore={handleSubmitScore}
                 onNotifyGameEnded={handleNotifyGameEnded}
-                onReturnToLobby={handleReturnToLobby}
+                onReturnToLobby={() => handleReturnToLobby()}
                 onOpenHostUpgrade={() => setIsUpgradeModalOpen(true)}
                 onToggleAdFree={handleToggleAdFree}
                 onToggleRewardedAdFree={handleToggleRewardedAdFree}
@@ -494,12 +505,17 @@ export default function PartyRoomPage() {
                 game={currentGame}
                 isHost={isHost}
                 onPlayAgain={handleReplayNextRound}
-                onChooseGame={handleReturnToLobby}
+                onChooseGame={() => handleReturnToLobby()}
+                nextGame={nextInLineup(lineup, playedIds, party.current_game_id)}
+                onNextGame={handleReturnToLobby}
               />
             ) : (
               <PartyLobby
                 games={playableGames}
                 chosen={playableGames.find((g) => g.id === party.current_game_id) ?? null}
+                lineup={lineup}
+                playedIds={playedIds}
+                onDropLineup={() => changeParty({ game_queue: [] })}
                 isHost={isHost}
                 playerCount={activeMembers.length}
                 isStarting={isStarting}

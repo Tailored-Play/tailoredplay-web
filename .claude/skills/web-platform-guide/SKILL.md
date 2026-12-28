@@ -23,6 +23,8 @@ Read `web/AGENTS.md` and the relevant page in `node_modules/next/dist/docs/` bef
 - `src/lib/i18n.ts`: `t("English", "Español")` for every text a player sees. Keep both languages.
 - `src/app/globals.css`: colours and the shared classes (`btn`, `card`, `field`, `link`).
 - `src/lib/passes.ts`, `src/components/account/`: passes. A bought pass waits until the host starts it; started passes are not refundable.
+- `src/lib/showcase.ts`: rules of the showcase rows, the finder and line-ups. All of it stays hidden until 8 games can be played (`SHOWCASE_MIN_GAMES`). `parties.game_queue` holds a party's line-up.
+- `src/lib/sample-games.ts`: made-up games for testing. Only with `NEXT_PUBLIC_SAMPLE_GAMES=true` and no Supabase address. Delete once the catalog is long enough.
 - `src/components/admin/`: one panel per admin tab. Games come from the database, so a new game needs no code.
 - `design-drafts/`: two other looks for the home page, only to compare.
 - `src/app/api/`: checkout, admin refund, payment webhook, uploads, scores (the client does not call scores).

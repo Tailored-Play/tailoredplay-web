@@ -1,5 +1,7 @@
 export type UserRole = "user" | "admin";
 export type GameSyncType = "multiplayer_ngo" | "synced_singleplayer";
+/** Who you play against. */
+export type PlayStyle = "competitive" | "cooperative" | "teams";
 export type AdsMode = "inherit" | "force_on" | "force_off";
 export type PartyStatus = "lobby" | "in_game" | "leaderboard" | "ended";
 export type PartyMemberRole = "host" | "player";
@@ -58,6 +60,11 @@ export interface Game {
   min_players: number;
   max_players: number;
   ideal_duration_mins: number;
+  /** Youngest age it suits. */
+  min_age: number;
+  /** 1: anyone, 2: has played a few games, 3: plays often. */
+  experience: number;
+  play_style: PlayStyle;
   sync_type: GameSyncType;
   r2_base_url: string;
   build_file_prefix: string;
@@ -83,6 +90,8 @@ export interface Party {
   target_duration_mins: number;
   status: PartyStatus;
   current_game_id: string | null;
+  /** Games to play, in order. Missing in a database without migration 006. */
+  game_queue?: string[];
   current_round: number;
   network_room_code: string | null;
   ad_free_override: boolean;

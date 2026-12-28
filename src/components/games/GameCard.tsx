@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Clock, Users } from "lucide-react";
+import { FavoriteButton } from "@/components/games/FavoriteButton";
 import { gameText, playerRange } from "@/lib/games";
 import { useLang } from "@/lib/i18n";
 import { Game } from "@/types/database";
@@ -71,7 +72,18 @@ export function GameFeature({
 }
 
 /** The whole card opens the game's page. */
-export function GameCard({ game }: { game: Game }) {
+export function GameCard({
+  game,
+  title: Title = "h3",
+  inLineup = false,
+  onLineup,
+}: {
+  game: Game;
+  title?: "h2" | "h3";
+  inLineup?: boolean;
+  /** Shows a button that puts the game in the line-up or takes it out. */
+  onLineup?: () => void;
+}) {
   const { lang, t } = useLang();
   const text = gameText(game, lang);
   return (
@@ -81,20 +93,32 @@ export function GameCard({ game }: { game: Game }) {
         accent={game.accent_color}
         className="aspect-[16/9] w-full"
       />
+      <FavoriteButton game={game} className="absolute right-3 top-3" />
       <div className="h-2" style={{ background: game.accent_color }} />
       <div className="flex flex-1 flex-col gap-2 p-5">
-        <h3 className="text-2xl">
+        <Title className="text-2xl">
           <Link
             href={`/games/${game.slug}`}
             className="after:absolute after:inset-0 after:rounded-3xl focus-visible:outline-none focus-visible:after:outline-3 focus-visible:after:outline-play"
           >
             {game.title}
           </Link>
-        </h3>
+        </Title>
         <p className="flex-1 text-ink-soft">{text.tagline || text.description}</p>
         <GameFacts game={game} />
         {game.coming_soon && (
           <p className="font-semibold text-play">{t("Coming soon", "Próximamente")}</p>
+        )}
+        {onLineup && (
+          <button
+            type="button"
+            aria-pressed={inLineup}
+            onClick={onLineup}
+            className={`btn btn-small z-10 mt-2 self-start ${inLineup ? "btn-ink" : "btn-sun"}`}
+          >
+            {inLineup ? t("In your line-up", "En tu lista") : t("Add to the line-up", "Agregar a la lista")}
+            <span className="sr-only">: {game.title}</span>
+          </button>
         )}
       </div>
     </article>

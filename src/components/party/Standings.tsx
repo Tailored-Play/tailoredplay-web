@@ -27,16 +27,21 @@ export function Standings({
   currentUserId,
   game,
   isHost,
+  nextGame,
   onPlayAgain,
   onChooseGame,
+  onNextGame,
 }: {
   members: PartyMember[];
   scores: ScoreEntry[];
   currentUserId: string;
   game: Game | null;
   isHost: boolean;
+  /** The next game of the line-up, if there is one. */
+  nextGame: Game | null;
   onPlayAgain: () => void;
   onChooseGame: () => void;
+  onNextGame: (game: Game) => void;
 }) {
   const { t } = useLang();
   const guest = t("Guest", "Invitado");
@@ -79,9 +84,18 @@ export function Standings({
                 {t("Play again", "Jugar otra vez")}
               </button>
             )}
-            <button type="button" onClick={onChooseGame} className="btn btn-play">
-              {t("Next game", "Próximo juego")}
+            <button
+              type="button"
+              onClick={onChooseGame}
+              className={nextGame ? "btn" : "btn btn-play"}
+            >
+              {nextGame ? t("Choose another", "Elegir otro") : t("Next game", "Próximo juego")}
             </button>
+            {nextGame && (
+              <button type="button" onClick={() => onNextGame(nextGame)} className="btn btn-play">
+                {t(`Next: ${nextGame.title}`, `Sigue: ${nextGame.title}`)}
+              </button>
+            )}
           </div>
         )}
       </div>

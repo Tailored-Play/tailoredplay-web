@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { WebBannerAdSlot } from "@/components/ads/AdOverlayController";
 import { GameCard, GameFeature, GamePicture } from "@/components/games/GameCard";
+import { Showcase } from "@/components/games/Showcase";
 import { JoinForm, useHostParty } from "@/components/home/PartyDoor";
 import { hasActivePass } from "@/lib/passes";
 import { useLang } from "@/lib/i18n";
+import { isShowcaseOpen } from "@/lib/showcase";
 import { useGames } from "@/lib/use-games";
 import { useAuth } from "@/providers/AuthProvider";
 
@@ -29,6 +31,7 @@ export default function HomePage() {
   const { profile, monetization } = useAuth();
   const { games, hasFailed } = useGames();
   const { host, error, isReady, isBusy } = useHostParty();
+  const isOpen = isShowcaseOpen(games);
   const star = games?.find((g) => !g.coming_soon) ?? null;
 
   const steps = [
@@ -106,39 +109,43 @@ export default function HomePage() {
         </div>
       </section>
 
+      {games && isOpen && <Showcase games={games} />}
+
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
         <WebBannerAdSlot
           isAdFree={!monetization.ads_enabled_globally || hasActivePass(profile)}
           enableWebBanners={monetization.enable_web_banners}
         />
 
-        <section aria-labelledby="games-title" className="pt-16">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <h2 id="games-title" className="text-4xl">
-              {t("What are we playing?", "¿A qué jugamos?")}
-            </h2>
-            <Link href="/games" className="link inline-flex min-h-11 items-center">
-              {t("See all games", "Ver todos los juegos")}
-            </Link>
-          </div>
-          {games === null ? (
-            <div className="mt-6 h-80 animate-pulse rounded-3xl bg-white" />
-          ) : games.length === 0 ? (
-            <p className="card mt-6">
-              {hasFailed
-                ? t("We could not load the games. Please reload the page.", "No pudimos cargar los juegos. Recargá la página.")
-                : t("New games are on their way.", "Hay juegos nuevos en camino.")}
-            </p>
-          ) : games.length === 1 ? (
-            <GameFeature game={games[0]} />
-          ) : (
-            <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {games.slice(0, 6).map((game) => (
-                <GameCard key={game.id} game={game} />
-              ))}
+        {!isOpen && (
+          <section aria-labelledby="games-title" className="pt-16">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <h2 id="games-title" className="text-4xl">
+                {t("What are we playing?", "¿A qué jugamos?")}
+              </h2>
+              <Link href="/games" className="link inline-flex min-h-11 items-center">
+                {t("See all games", "Ver todos los juegos")}
+              </Link>
             </div>
-          )}
-        </section>
+            {games === null ? (
+              <div className="mt-6 h-80 animate-pulse rounded-3xl bg-white" />
+            ) : games.length === 0 ? (
+              <p className="card mt-6">
+                {hasFailed
+                  ? t("We could not load the games. Please reload the page.", "No pudimos cargar los juegos. Recargá la página.")
+                  : t("New games are on their way.", "Hay juegos nuevos en camino.")}
+              </p>
+            ) : games.length === 1 ? (
+              <GameFeature game={games[0]} />
+            ) : (
+              <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                {games.slice(0, 6).map((game) => (
+                  <GameCard key={game.id} game={game} />
+                ))}
+              </div>
+            )}
+          </section>
+        )}
 
         <section aria-labelledby="how-title" className="pt-20">
           <h2 id="how-title" className="text-4xl">

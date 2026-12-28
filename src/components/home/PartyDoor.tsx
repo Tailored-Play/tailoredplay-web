@@ -17,16 +17,17 @@ export function useHostParty() {
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const host = async (game?: Game) => {
+  const host = async (game?: Game, plan?: { players?: number; minutes?: number; lineup?: Game[] }) => {
     if (!profile || isBusy) return;
     setIsBusy(true);
     setError(null);
     try {
       const party = await createParty({
         hostProfile: profile,
-        targetPlayers: game?.max_players ?? 8,
-        targetDurationMins: 60,
+        targetPlayers: plan?.players ?? game?.max_players ?? 8,
+        targetDurationMins: plan?.minutes ?? 60,
         gameId: game?.id,
+        gameQueue: plan?.lineup?.map((g) => g.id),
       });
       router.push(`/party/${party.invite_code}`);
     } catch (err) {

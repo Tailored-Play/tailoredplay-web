@@ -1,6 +1,8 @@
 "use client";
 
 import { completeGame, SEED_GAMES, sortGames } from "@/lib/games";
+import { HAS_SAMPLE_GAMES, SAMPLE_GAMES, SAMPLE_SHELF } from "@/lib/sample-games";
+import { EMPTY_SHELF, Shelf } from "@/lib/showcase";
 import {
   EntitlementLog,
   Game,
@@ -32,6 +34,7 @@ const STORAGE_KEYS = {
   MESSAGES: "tp_messages_v1",
   ENTITLEMENTS: "tp_entitlements_v1",
   MONETIZATION: "tp_monetization_v1",
+  FAVORITES: "tp_favorites_v1",
 };
 
 const BROADCAST_CHANNEL_NAME = "tailoredplay_realtime_sync_v1";
@@ -447,7 +450,67 @@ export async function getGames(includeUnpublished = false): Promise<Game[]> {
   }
 
   const games = sortGames(readLocal<Game[]>(STORAGE_KEYS.GAMES, SEED_GAMES));
-  return includeUnpublished ? games : games.filter((g) => g.is_published);
+  if (includeUnpublished) return games;
+  const published = games.filter((g) => g.is_published);
+  return HAS_SAMPLE_GAMES ? [...published, ...SAMPLE_GAMES] : published;
+}
+
+/** What this visitor and everyone else play. Never throws: the showcase can do without. */
+export async function getShelf(userId: string): Promise<Shelf> {
+  const supabase = getSupabaseBrowserClient();
+  if (supabase) {
+    const { data, error } = await supabase.rpc("game_shelf");
+    return error || !data ? EMPTY_SHELF : (data as Shelf);
+  }
+
+  const scores = readLocal<ScoreEntry[]>(STORAGE_KEYS.SCORES, []);
+  const byRounds = (rows: ScoreEntry[]) => {
+    const rounds = new Map<string, Set<string>>();
+    for (const s of rows) {
+      const seen = rounds.get(s.game_id) ?? new Set<string>();
+      rounds.set(s.game_id, seen.add(`${s.party_id} ${s.round_number}`));
+    }
+    return [...rounds].sort((a, b) => b[1].size - a[1].size).map(([id]) => id);
+  };
+  const members = readLocal<PartyMember[]>(STORAGE_KEYS.PARTY_MEMBERS, []);
+  const sizes = members
+    .filter((m) => m.user_id === userId)
+    .map((m) => members.filter((other) => other.party_id === m.party_id).length)
+    .filter((size) => size >= 2)
+    .slice(-10)
+    .sort((a, b) => a - b);
+  const shelf: Shelf = {
+    top: byRounds(scores),
+    mine: byRounds(scores.filter((s) => s.user_id === userId)),
+    favorites: readLocal<string[]>(STORAGE_KEYS.FAVORITES, []),
+    usual_players: sizes[Math.floor((sizes.length - 1) / 2)] ?? null,
+  };
+  if (!HAS_SAMPLE_GAMES) return shelf;
+  return {
+    top: SAMPLE_SHELF.top,
+    mine: [...new Set([...shelf.mine, ...SAMPLE_SHELF.mine])],
+    favorites: shelf.favorites,
+    usual_players: shelf.usual_players ?? SAMPLE_SHELF.usual_players,
+  };
+}
+
+export async function setFavorite(
+  userId: string,
+  gameId: string,
+  isFavorite: boolean
+): Promise<void> {
+  const supabase = getSupabaseBrowserClient();
+  if (supabase) {
+    const table = supabase.from("game_favorites");
+    const { error } = isFavorite
+      ? await table.insert({ user_id: userId, game_id: gameId })
+      : await table.delete().eq("user_id", userId).eq("game_id", gameId);
+    // Already saved from another tab
+    if (error && error.code !== "23505") throw new Error(error.message);
+    return;
+  }
+  const others = readLocal<string[]>(STORAGE_KEYS.FAVORITES, []).filter((id) => id !== gameId);
+  writeLocal(STORAGE_KEYS.FAVORITES, isFavorite ? [gameId, ...others] : others);
 }
 
 /** Adds or changes a game. Fields that are left out keep their value. */
@@ -502,6 +565,8 @@ export async function createParty(params: {
   targetPlayers: number;
   targetDurationMins: number;
   gameId?: string;
+  /** Games to play, in order. */
+  gameQueue?: string[];
   voiceProviderType?: Party["voice_provider_type"];
   voiceRoomUrl?: string;
 }): Promise<Party> {
@@ -517,6 +582,7 @@ export async function createParty(params: {
     target_duration_mins: params.targetDurationMins,
     status: "lobby",
     current_game_id: params.gameId ?? null,
+    ...(params.gameQueue?.length && { game_queue: params.gameQueue }),
     current_round: 1,
     network_room_code: null,
     ad_free_override: false,
@@ -885,7 +951,7 @@ export async function getPartyScores(partyId: string): Promise<ScoreEntry[]> {
 
   const scores = readLocal<ScoreEntry[]>(STORAGE_KEYS.SCORES, []);
   const profiles = readLocal<Profile[]>(STORAGE_KEYS.PROFILES, []);
-  const games = readLocal<Game[]>(STORAGE_KEYS.GAMES, SEED_GAMES);
+  const games = [...readLocal<Game[]>(STORAGE_KEYS.GAMES, SEED_GAMES), ...SAMPLE_GAMES];
 
   return scores
     .filter((s) => s.party_id === partyId)
@@ -911,7 +977,7 @@ export async function getUserScoreHistory(
   }
 
   const scores = readLocal<ScoreEntry[]>(STORAGE_KEYS.SCORES, []);
-  const games = readLocal<Game[]>(STORAGE_KEYS.GAMES, SEED_GAMES);
+  const games = [...readLocal<Game[]>(STORAGE_KEYS.GAMES, SEED_GAMES), ...SAMPLE_GAMES];
 
   return scores
     .filter((s) => s.user_id === userId)

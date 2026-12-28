@@ -1,6 +1,7 @@
 "use client";
 
 import { GameFacts, GamePicture } from "@/components/games/GameCard";
+import { PartyLineup } from "@/components/party/PartyLineup";
 import { gameText } from "@/lib/games";
 import { useLang } from "@/lib/i18n";
 import { Game } from "@/types/database";
@@ -9,19 +10,25 @@ import { Game } from "@/types/database";
 export function PartyLobby({
   games,
   chosen,
+  lineup,
+  playedIds,
   isHost,
   playerCount,
   isStarting,
   onChoose,
   onStart,
+  onDropLineup,
 }: {
   games: Game[];
   chosen: Game | null;
+  lineup: Game[];
+  playedIds: Set<string>;
   isHost: boolean;
   playerCount: number;
   isStarting: boolean;
   onChoose: (game: Game) => void;
   onStart: (game: Game) => void;
+  onDropLineup: () => void;
 }) {
   const { lang, t } = useLang();
   const game = chosen ?? games[0];
@@ -34,7 +41,11 @@ export function PartyLobby({
   }
 
   const text = gameText(game, lang);
-  const others = games.filter((g) => g.id !== game.id);
+  // Games with room for everyone go first
+  const hasRoom = (g: Game) => g.min_players <= playerCount && playerCount <= g.max_players;
+  const others = games
+    .filter((g) => g.id !== game.id)
+    .sort((a, b) => Number(hasRoom(b)) - Number(hasRoom(a)));
   const isTooMany = playerCount > game.max_players;
   const isTooFew = playerCount < game.min_players;
 
@@ -96,6 +107,17 @@ export function PartyLobby({
           </details>
         )}
       </section>
+
+      {lineup.length > 1 && (
+        <PartyLineup
+          lineup={lineup}
+          currentId={game.id}
+          playedIds={playedIds}
+          isHost={isHost}
+          onChoose={onChoose}
+          onDrop={onDropLineup}
+        />
+      )}
 
       {others.length > 0 && (
         <section aria-labelledby="others-title">

@@ -19,6 +19,7 @@ Other agents share this checkout, so test a private copy, not `web/` itself.
 | `phone-landscape.js` | the game fills a phone held sideways, asks to turn an upright one, and survives turning. Needs the Abyssal Relics build |
 | `api-probes.sh` | unauthenticated upload, path traversal, forged webhooks, headers. Writes a probe file: private copy only |
 | `fake-supabase.js` | fake backend on port 3056 that counts requests (`GET /count`). Applies no RLS, so it proves nothing about security |
+| `showcase.js` | favorites, the finder, line-ups and a party that plays one. Local build with `NEXT_PUBLIC_SAMPLE_GAMES=true` on port 3001, or with `SUPA=http://localhost:3056 BASE=http://localhost:3068` against `test-supabase.mjs` (it adds ten games there) |
 | `ads.js` | with a fake Google script: no contact while ads are off, one request per break, the game always continues. Build with `NEXT_PUBLIC_GOOGLE_ADSENSE_CLIENT_ID=ca-pub-test` |
 | `test-realtime.mjs` | live-channel part of `test-supabase.mjs`; `POST /net` loses messages or cuts a player off |
 | `two-devices.js` | host and guest in separate browsers: lost messages, dropped connection, reload, full round. Same setup as `passes-flow.js`, plus the Abyssal Relics build |

@@ -6,7 +6,7 @@ import { GamePicture } from "@/components/games/GameCard";
 import { deleteGame, getGames, saveGame } from "@/lib/store/platform-store";
 import { readUnityZip, UnityBuildFile } from "@/lib/unity-zip";
 import { newVersion, uploadGameFile, uploadImage } from "@/lib/upload";
-import { AdsMode, Game, GameSyncType } from "@/types/database";
+import { AdsMode, Game, GameSyncType, PlayStyle } from "@/types/database";
 
 const NEW_GAME = {
   title: "",
@@ -21,6 +21,9 @@ const NEW_GAME = {
   min_players: 2,
   max_players: 8,
   ideal_duration_mins: 15,
+  min_age: 10,
+  experience: 1,
+  play_style: "competitive" as PlayStyle,
   sync_type: "multiplayer_ngo" as GameSyncType,
   ads_mode: "inherit" as AdsMode,
   r2_base_url: "",
@@ -301,6 +304,31 @@ export function GamesPanel() {
         <Count label="Most players" min={draft.min_players} value={draft.max_players} onChange={(max_players) => change({ max_players })} />
         <Count label="Minutes" min={1} value={draft.ideal_duration_mins} onChange={(ideal_duration_mins) => change({ ideal_duration_mins })} />
         <Count label="Place in the list (low goes first)" min={0} value={draft.sort_order} onChange={(sort_order) => change({ sort_order })} />
+        <Count label="Youngest age" min={3} max={18} value={draft.min_age} onChange={(min_age) => change({ min_age })} />
+        <label className="field-label">
+          Needs players who
+          <select
+            value={draft.experience}
+            onChange={(e) => change({ experience: Number(e.target.value) })}
+            className="field mt-1"
+          >
+            <option value={1}>Never played games before</option>
+            <option value={2}>Played a few games</option>
+            <option value={3}>Play often</option>
+          </select>
+        </label>
+        <label className="field-label sm:col-span-2">
+          Against or together
+          <select
+            value={draft.play_style}
+            onChange={(e) => change({ play_style: e.target.value as PlayStyle })}
+            className="field mt-1"
+          >
+            <option value="competitive">Everyone for themselves</option>
+            <option value="cooperative">All together against the game</option>
+            <option value="teams">In teams</option>
+          </select>
+        </label>
         <label className="field-label sm:col-span-2">
           How people play
           <select
@@ -397,11 +425,13 @@ function Count({
   label,
   value,
   min,
+  max,
   onChange,
 }: {
   label: string;
   value: number;
   min: number;
+  max?: number;
   onChange: (value: number) => void;
 }) {
   return (
@@ -411,6 +441,7 @@ function Count({
         type="number"
         required
         min={min}
+        max={max}
         value={Number.isNaN(value) ? "" : value}
         onChange={(e) => onChange(e.target.valueAsNumber)}
         className="field mt-1 font-normal"

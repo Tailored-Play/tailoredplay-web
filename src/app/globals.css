@@ -53,6 +53,13 @@ body {
   padding-right: var(--tp-safe-right);
 }
 
+@keyframes stage-in {
+  from {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+}
+
 @layer base {
   h1,
   h2,

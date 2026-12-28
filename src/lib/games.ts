@@ -9,6 +9,9 @@ const GAME_DEFAULTS = {
   screenshots: [] as string[],
   coming_soon: false,
   sort_order: 100,
+  min_age: 10,
+  experience: 1,
+  play_style: "competitive" as const,
 };
 
 /** The first game, for a site without a database. */
@@ -41,6 +44,9 @@ export const SEED_GAMES: Game[] = [
     min_players: 1,
     max_players: 8,
     ideal_duration_mins: 10,
+    min_age: 10,
+    experience: 1,
+    play_style: "competitive",
     sync_type: "multiplayer_ngo",
     r2_base_url: "/builds/abyssal-relics",
     build_file_prefix: "Build",
@@ -67,10 +73,20 @@ export function completeGame(row: Partial<Game> & { slug: string }): Game {
           screenshots: known.screenshots,
         }
       : {};
+  // Nor, without migration 006, who the game is for
+  const audience =
+    row.min_age === undefined && known
+      ? {
+          min_age: known.min_age,
+          experience: known.experience,
+          play_style: known.play_style,
+        }
+      : {};
   return {
     ...GAME_DEFAULTS,
     ...row,
     ...texts,
+    ...audience,
     thumbnail_url: row.thumbnail_url || known?.thumbnail_url || "",
   } as Game;
 }
@@ -95,11 +111,6 @@ export function gameText(game: Game, lang: Lang) {
       .filter(Boolean),
   };
 }
-
-export const fitsParty = (game: Game, players: number, minutes = Infinity) =>
-  game.min_players <= players &&
-  players <= game.max_players &&
-  game.ideal_duration_mins <= minutes;
 
 export const playerRange = (game: Game) =>
   game.min_players === game.max_players
