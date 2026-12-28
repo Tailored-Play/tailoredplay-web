@@ -80,9 +80,13 @@ D1 passes and ads with promo codes and chosen-user access (see above). D3 agreed
 - **Done:** N1, N2, N5 and N9, with 23 access tests (`npm run test:db`); the same tests fail on the old migration. N7 (plans hidden while ads or plans are off). N8: the host quit the game twice; now it quits once, no canvas stays, and a second round loads.
 - **Done:** P2 on the pages and windows checked, the mobile header, landscape play page (fills an 812 x 375 screen, asks to turn an upright phone, survives turning), privacy contact.
 - **Seen once, not explained:** after a game closed, Unity logged one late error (`GLctx`) on the host. It did not appear in later runs, and the next round loaded.
-- **Next:** passes, codes and chosen users; N3, N4 and N6.
+- **Done:** passes, promo codes and chosen people (`003_passes_and_codes.sql`, 48 tests; browser run `passes-flow.js` against stand-ins). Email-code sign-in. Mercado Pago Orders API, off until `PAYMENTS_ENABLED=true`. Lemon Squeezy removed (B7). Admin prices save with a button; before, each keystroke changed the live price.
+- **Done:** ads are off by default (Ale, 2026-12-28). With ads on and no AdSense client id, our placeholder shows. Google's script loads only with both. Found on the way: a rewarded ad paid out even when closed early, and a break could restart on every redraw.
+- **To confirm with real accounts:** email codes (the Supabase email templates must contain `{{ .Token }}`, and Supabase's own mail service sends only to team members, so real players need another mail service), Mercado Pago answers and signatures, chargebacks (a separate Mercado Pago notice that is not handled; remove the pass in the admin page), and the security policy with real Google ads.
+- **Known limit:** a game set to "force ads on" shows ads even to people with a pass. Do not use that setting while passes are sold.
+- **Next:** N3, N4 and N6 (cross-device play).
 
-**Remote `main` is a different line of work.** It shares no history with the local `main`, and serves the older JavaScript versions of Sands and Housemates with its own Realtime code and a Vercel hosting guide. This review and these fixes use the local `main`, which the main repo points to. Its commit `531a135` is not on the remote. Nothing has been pushed; Ale decides what happens to the remote version.
+**Remote `main` is a different line of work.** Ale confirmed on 2026-12-28 that the local version is the real site. It shares no history with the local `main`, and serves the older JavaScript versions of Sands and Housemates with its own Realtime code and a Vercel hosting guide. This review and these fixes use the local `main`, which the main repo points to. Its commit `531a135` is not on the remote. Nothing has been pushed; Ale decides what happens to the remote version.
 
 ### Still not tested
 Real Supabase (including Realtime), R2, phones, Safari, Firefox, slow networks, more than two players, a full match.
