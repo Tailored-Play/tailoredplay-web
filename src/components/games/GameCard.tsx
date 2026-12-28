@@ -42,7 +42,13 @@ export function GamePicture({
 }
 
 /** One game across the whole page, for a short catalog. */
-export function GameFeature({ game }: { game: Game }) {
+export function GameFeature({
+  game,
+  title: Title = "h3",
+}: {
+  game: Game;
+  title?: "h2" | "h3";
+}) {
   const { lang, t } = useLang();
   const text = gameText(game, lang);
   return (
@@ -53,7 +59,7 @@ export function GameFeature({ game }: { game: Game }) {
         className="aspect-[16/9] h-full w-full lg:aspect-auto lg:min-h-96"
       />
       <div className="flex flex-col justify-center gap-4 p-7 sm:p-10">
-        <h3 className="text-4xl">{game.title}</h3>
+        <Title className="text-4xl">{game.title}</Title>
         <p className="text-lg leading-relaxed text-ink-soft">{text.description}</p>
         <GameFacts game={game} />
         <Link href={`/games/${game.slug}`} className="btn btn-sun mt-2 self-start">

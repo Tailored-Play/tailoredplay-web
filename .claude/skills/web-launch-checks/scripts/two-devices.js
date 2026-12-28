@@ -59,18 +59,24 @@ const net = async (body) =>
   const inOrder = (list, count) => list.length === count && list.every((n, i) => n === i);
 
   const host = await open("host", BASE);
-  await host.locator("button", { hasText: "Create Party & Generate" }).click();
+  await host.locator("button", { hasText: "Host a party" }).click();
   await host.waitForURL("**/party/*");
   const guest = await open("guest", host.url());
-  await host.getByText("Party Roster (2/8)").waitFor();
-  await guest.getByText("Party Roster (2/8)").waitFor();
+  await host.getByText("Players (2/8)").waitFor();
+  await guest.getByText("Players (2/8)").waitFor();
   check("both see each other", true);
-  await guest.getByPlaceholder("Message party...").fill("hello from far away");
+  await guest.getByPlaceholder("Message everyone").fill("hello from far away");
   await guest.keyboard.press("Enter");
   await host.getByText("hello from far away").waitFor();
   check("chat arrives", true);
 
-  await host.locator("button", { hasText: "Launch for Party" }).first().click();
+  await guest.getByRole("button", { name: "Change my name" }).click();
+  await guest.getByLabel("Your name in the games").fill("Far Friend");
+  await guest.getByRole("button", { name: "Save" }).click();
+  await host.locator("li", { hasText: "Far Friend" }).waitFor();
+  check("a new name reaches the others", true);
+
+  await host.locator("button", { hasText: "Start for everyone" }).first().click();
   await guest.locator("canvas").waitFor();
   check("the host starts the game for the guest", true);
   await Promise.all([host, guest].map((p) => p.waitForFunction(() => window.__ready, null, { timeout: 90000 })));
@@ -106,7 +112,7 @@ const net = async (body) =>
   await guest.waitForFunction(() => window.__unity.includes("__tp_mp_snapshot"), null, { timeout: 90000 });
   check("a guest who reloads gets back into the match", (await guest.evaluate(() => window.__got.length)) === 0);
 
-  await host.locator("button", { hasText: /Show Podium/ }).click();
+  await host.locator("button", { hasText: /Finish and see standings/ }).click();
   await guest.locator("canvas").waitFor({ state: "detached" });
   check("the podium opens for both", true);
 

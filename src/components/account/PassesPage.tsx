@@ -47,7 +47,7 @@ export function PassesPage() {
         )}
       </p>
       <div className="mt-8 space-y-6">
-        <MyPasses key={grants} />
+        <MyPasses key={grants} onlyWaiting />
         <PassShop onGranted={() => setGrants((n) => n + 1)} />
       </div>
       <dl className="mt-14 grid gap-x-10 gap-y-7 sm:grid-cols-2">

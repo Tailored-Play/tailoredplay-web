@@ -46,7 +46,7 @@ const webhook = async (id, secret = process.env.WEBHOOK_SECRET) => {
     pages.push(page);
     page.on("pageerror", (e) => check("no page error", false, e.message));
     await page.goto(BASE);
-    await page.locator("header button").last().waitFor();
+    await page.locator("header a[href='/account']").waitFor();
     await page.waitForTimeout(1000);
     return page;
   };
@@ -66,14 +66,14 @@ const webhook = async (id, secret = process.env.WEBHOOK_SECRET) => {
 
   // Admin: sign in, then create codes
   const admin = await open();
-  await admin.locator("header button").last().click();
+  await admin.goto(`${BASE}/account`);
   await signIn(admin, "admin@example.com");
   await admin.getByText("Signed in as").waitFor();
   check("sign-in by email code", true);
   await sql("update profiles set role = 'admin' where id = (select id from auth.users where email = 'admin@example.com')");
   await sql("update monetization_settings set ads_enabled_globally = true, plan_party_pass_enabled = true, plan_pro_monthly_enabled = true");
   await admin.goto(`${BASE}/admin`);
-  await admin.getByRole("button", { name: /Host Passes/ }).click();
+  await admin.getByRole("button", { name: "Codes and people" }).click();
   for (const [code, percent, plan] of [["HALF", "50", ""], ["FREEDAY", "100", "party_pass_24h"]]) {
     await admin.getByLabel("Code", { exact: false }).first().fill(code);
     await admin.getByLabel(/Discount in % \(/).fill(percent);
@@ -85,51 +85,101 @@ const webhook = async (id, secret = process.env.WEBHOOK_SECRET) => {
 
   // Buyer: must sign in, uses a free code, then pays with a discount
   const buyer = await open();
-  await buyer.getByRole("button", { name: "See passes" }).click();
+  await buyer.goto(`${BASE}/passes`);
+  await buyer.getByText("Sign in with your email").waitFor();
   check("a guest cannot pay", (await buyer.getByRole("button", { name: "Pay with Mercado Pago" }).count()) === 0);
-  await a11y(buyer, "passes window");
+  await a11y(buyer, "passes page");
   await signIn(buyer, "buyer@example.com");
   const pay = buyer.getByRole("button", { name: "Pay with Mercado Pago" });
   await pay.waitFor();
+  check("the refund rule is next to the pay button", await buyer.getByText(/a started pass counts as used and cannot be refunded/i).isVisible());
   const applyCode = async (code) => {
     await buyer.getByLabel("Promo code").fill(code);
     await buyer.getByRole("button", { name: "Apply" }).click();
   };
+  const startPass = async () => {
+    await buyer.getByRole("button", { name: "Start pass" }).first().click();
+    await buyer.getByRole("button", { name: "Yes, start it" }).click();
+    await buyer.getByText("Your pass is active. Have fun!").waitFor();
+  };
+  const days = async () =>
+    Math.round((await sql("select extract(epoch from ad_free_until - now()) / 86400 d from profiles p join auth.users u on u.id = p.id where u.email = 'buyer@example.com'"))[0].d ?? 0);
+
   await applyCode("nope");
   await buyer.getByText("We don't know this code").waitFor();
   check("a wrong code blocks the button", await pay.isDisabled());
   await applyCode("freeday");
   await buyer.getByRole("button", { name: "Get it free" }).click();
-  await buyer.getByText("Your pass is active").first().waitFor();
-  check("a free code gives the pass", true);
-  await buyer.getByRole("button", { name: "Done" }).click();
+  await buyer.getByRole("button", { name: "Start pass" }).waitFor();
+  check("a free code gives a pass that waits", (await days()) === 0);
+  check("a free pass offers no refund", (await buyer.getByRole("button", { name: /Return it/ }).count()) === 0);
+  await startPass();
+  check("starting it makes it count", (await days()) === 1);
 
-  await buyer.reload();
-  await buyer.getByRole("button", { name: /See passes/i }).click();
-  await applyCode("half");
-  await buyer.getByText("50% off").waitFor();
-  await buyer.route("https://mp.invalid/**", (r) => r.fulfill({ body: "checkout" }));
-  await pay.click();
-  await buyer.waitForURL("https://mp.invalid/**");
-  const mpId = buyer.url().split("/").pop();
+  // Pays once and returns the pass, pays again and starts it
+  const buy = async () => {
+    await buyer.goto(`${BASE}/passes`);
+    await pay.waitFor();
+    await applyCode("half");
+    await buyer.getByText(/50% off/).waitFor();
+    await buyer.route("https://mp.invalid/**", (r) => r.fulfill({ body: "checkout" }));
+    await pay.click();
+    await buyer.waitForURL("https://mp.invalid/**");
+    return buyer.url().split("/").pop();
+  };
+  const first = await buy();
   const [order] = await sql("select * from pass_orders where status = 'pending'");
   check("the discounted price is charged", Number(order.amount_ars) === 4950, order.amount_ars);
+  check("a forged message is refused", (await webhook(`${first}~paid`, "wrong")) === "401");
+  const status = async () => (await sql(`select status from pass_orders where id = '${order.id}'`))[0].status;
+  check("a wrong amount gives nothing", (await webhook(`${first}~cheap`)) === "200 mismatch" && (await status()) === "pending");
+  check("payment gives a pass that waits", (await webhook(`${first}~paid`)) === "200 paid" && (await status()) === "paid" && (await days()) === 1);
+  await webhook(`${first}~paid`);
+  await buyer.goto(`${BASE}/account?pass=paid`);
+  await buyer.getByText("Your pass is ready.").waitFor();
+  check("a repeated message changes nothing", (await buyer.getByRole("button", { name: "Start pass" }).count()) === 1);
+  await a11y(buyer, "account page");
+  await buyer.getByRole("button", { name: /Return it/ }).click();
+  await buyer.getByRole("button", { name: "Yes, return it" }).click();
+  await buyer.getByText(/Your request code is TP-/).waitFor();
+  check("returning a waiting pass takes it away and gives a code", (await status()) === "refund_requested" && (await buyer.getByRole("button", { name: "Start pass" }).count()) === 0);
 
-  const days = async () =>
-    Math.round((await sql("select extract(epoch from ad_free_until - now()) / 86400 d from profiles p join auth.users u on u.id = p.id where u.email = 'buyer@example.com'"))[0].d);
-  check("no pass before payment", (await days()) === 1);
-  check("a forged message is refused", (await webhook(`${mpId}~paid`, "wrong")) === "401");
-  check("a wrong amount gives nothing", (await webhook(`${mpId}~cheap`)) === "200 mismatch" && (await days()) === 1);
-  check("payment gives the pass", (await webhook(`${mpId}~paid`)) === "200 paid" && (await days()) === 2);
-  await webhook(`${mpId}~paid`);
-  check("a repeated message changes nothing", (await days()) === 2);
-  await buyer.goto(`${BASE}/?pass=paid`);
-  await buyer.getByText("Your pass is active. Have fun!").waitFor();
-  check("a refund removes only that part", (await webhook(`${mpId}~refunded`)) === "200 refunded" && (await days()) === 1);
+  // Without an account, through the button in the footer
+  const visitor = await open();
+  await visitor.getByRole("link", { name: "Botón de arrepentimiento" }).click();
+  await visitor.getByLabel("The email you bought with").fill("someone@example.com");
+  await visitor.getByRole("button", { name: "Cancel my purchase" }).click();
+  await visitor.getByText(/TP-[A-Z0-9]{8}/).waitFor();
+  check("anyone can cancel without an account and gets a code", true);
+  await a11y(visitor, "cancellation page");
+
+  // Admin returns the money
+  admin.on("dialog", (d) => d.accept("Answered"));
+  await admin.reload();
+  await admin.getByRole("button", { name: "Purchases and refunds" }).click();
+  await admin.getByText("buyer@example.com").first().waitFor();
+  await a11y(admin, "admin purchases");
+  await admin.screenshot({ path: "admin-orders.png", fullPage: true });
+  await admin.getByRole("button", { name: /^Refund \$/ }).click();
+  await admin.getByText("Refunded buyer@example.com.").waitFor();
+  check("the admin refunds and the request closes", (await status()) === "refunded" && (await sql("select * from cancellation_requests where status = 'new'")).length === 1);
+  await admin.getByRole("button", { name: "Mark as done" }).click();
+  await admin.getByText("Nothing to answer.").waitFor();
+  check("the admin closes a request", true);
+  const stolen = await buyer.evaluate((id) => fetch("/api/admin/refund", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orderId: id }) }).then((r) => r.status), order.id);
+  check("a buyer cannot refund on their own", stolen === 403, stolen);
+
+  await sql("update pass_orders set promo_code_id = null where true");
+  const second = await buy();
+  await webhook(`${second}~paid`);
+  await buyer.goto(`${BASE}/account`);
+  await startPass();
+  check("the bought pass adds its time", (await days()) === 2);
+  check("a started pass offers no refund", (await buyer.getByRole("button", { name: /Return it/ }).count()) === 0);
+  check("a refund in Mercado Pago removes only that part", (await webhook(`${second}~refunded`)) === "200 refunded" && (await days()) === 1);
 
   // Admin: chosen people
-  await admin.reload();
-  await admin.getByRole("button", { name: /Host Passes/ }).click();
+  await admin.getByRole("button", { name: "Codes and people" }).click();
   await admin.getByLabel("Search by email or name").fill("buyer@");
   const row = admin.locator("li", { hasText: "buyer@example.com" });
   await admin.waitForTimeout(800);
@@ -139,19 +189,25 @@ const webhook = async (id, secret = process.env.WEBHOOK_SECRET) => {
   await row.getByRole("button", { name: "Give free" }).click();
   await admin.getByText("got a free pass").waitFor();
   check("admin gives a pass and a discount", (await days()) === 31 && (await sql("select * from user_discounts"))[0].percent_off === 30);
-  await a11y(admin, "admin passes page");
+  await a11y(admin, "admin codes and people");
   await admin.screenshot({ path: "admin-passes.png", fullPage: true });
+  for (const tab of ["Games", "Prices and ads", "Parties"]) {
+    await admin.getByRole("button", { name: tab, exact: true }).click();
+    await admin.waitForTimeout(600);
+    await a11y(admin, `admin ${tab}`);
+    await admin.screenshot({ path: `admin-${tab.split(" ")[0].toLowerCase()}.png`, fullPage: true });
+  }
 
   // Same account on another device
-  const second = await open();
-  await second.locator("header button").last().click();
-  await signIn(second, "buyer@example.com");
-  await second.getByText("Signed in as").waitFor();
-  await second.getByRole("button", { name: "Close" }).first().click();
-  await second.getByRole("button", { name: "Your pass is active. See passes" }).click();
-  await second.getByText("30% off").waitFor();
+  const other = await open();
+  await other.goto(`${BASE}/account`);
+  await signIn(other, "buyer@example.com");
+  await other.getByText(/Your pass is active until/).waitFor();
+  await other.screenshot({ path: "account.png", fullPage: true });
+  await other.goto(`${BASE}/passes`);
+  await other.getByText(/30% off/).waitFor();
   check("pass and discount follow the account", true);
-  await second.screenshot({ path: "passes-window.png" });
+  await other.screenshot({ path: "passes.png", fullPage: true });
 
   await browser.close();
   console.log(failures ? `${failures} FAILED` : "all passed");

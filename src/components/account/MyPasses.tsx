@@ -18,7 +18,7 @@ const FOREVER_YEARS = 50;
 
 /**
  * The person's passes. A bought pass waits here until it is started, and only a
- * waiting pass can be returned. `onlyWaiting` hides the history of purchases.
+ * waiting pass can be returned. `onlyWaiting` leaves out the old purchases.
  */
 export function MyPasses({
   onlyWaiting = false,
@@ -102,7 +102,7 @@ export function MyPasses({
         </p>
       )}
 
-      {until && !onlyWaiting && (
+      {until && (
         <p className="rounded-2xl bg-sun p-4 text-lg font-semibold">
           {isForever
             ? t("Your pass is active and never ends.", "Tu pase está activo y no vence.")

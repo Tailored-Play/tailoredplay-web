@@ -9,6 +9,12 @@ globalThis.fetch = async (input, init) => {
   if (!url.startsWith("https://api.mercadopago.com/v1/orders")) {
     return realFetch(input, init);
   }
+  if (init?.method === "POST" && url.endsWith("/refund")) {
+    const order = orders.get(decodeURIComponent(url.split("/").at(-2)).split("~")[0]);
+    if (!order || !init.headers["X-Idempotency-Key"]) return Response.json({}, { status: 400 });
+    order.refunded = true;
+    return Response.json({ id: order.id, status: "refunded" }, { status: 201 });
+  }
   if (init?.method === "POST") {
     const id = `ORD${orders.size + 1}`;
     orders.set(id, { ...JSON.parse(init.body), id, currency: "ARS" });
@@ -17,7 +23,7 @@ globalThis.fetch = async (input, init) => {
   const [id, state] = decodeURIComponent(url.split("/").pop()).split("~");
   const order = orders.get(id);
   if (!order) return Response.json({}, { status: 404 });
-  const isRefunded = state === "refunded";
+  const isRefunded = state === "refunded" || order.refunded === true;
   return Response.json({
     ...order,
     status: isRefunded ? "refunded" : "processed",

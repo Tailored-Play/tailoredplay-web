@@ -50,21 +50,22 @@ export function PlayerList({
                 </span>
               )}
               {m.user_id === currentUserId && (
-                <button
-                  type="button"
-                  aria-expanded={isRenaming}
-                  onClick={() => setIsRenaming((v) => !v)}
-                  className="link min-h-11 text-sm"
-                >
-                  {t("Change name", "Cambiar nombre")}
-                </button>
+                <span className="text-sm font-semibold text-ink-soft">{t("You", "Vos")}</span>
               )}
             </li>
           );
         })}
       </ul>
+      <button
+        type="button"
+        aria-expanded={isRenaming}
+        onClick={() => setIsRenaming((v) => !v)}
+        className="link min-h-11"
+      >
+        {t("Change my name", "Cambiar mi nombre")}
+      </button>
       {isRenaming && (
-        <div className="mt-2">
+        <div className="mb-3">
           <NameForm
             onSaved={() => {
               setIsRenaming(false);

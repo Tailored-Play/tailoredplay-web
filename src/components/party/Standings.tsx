@@ -117,7 +117,7 @@ export function Standings({
             ))}
           </ol>
           <details className="mt-3">
-            <summary className="flex min-h-11 cursor-pointer items-center font-semibold">
+            <summary className="cursor-pointer py-3 font-semibold">
               {t("Every round", "Todas las rondas")}
             </summary>
             <ul className="divide-y-2 divide-line">

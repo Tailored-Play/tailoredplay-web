@@ -925,7 +925,7 @@ export function UnityGameCanvas({
           )}
         </button>
         {!rotatePromptDismissed && (
-          <div className="absolute inset-0 z-20 hidden flex-col items-center justify-center gap-2 bg-slate-950 p-4 text-center phone-portrait:flex">
+          <div className="fixed inset-0 z-[60] hidden flex-col items-center justify-center gap-2 bg-slate-950 p-4 text-center phone-portrait:flex">
             <RotateCw className="h-7 w-7 text-indigo-300" />
             <p className="text-sm font-bold text-white">
               {t("Turn your phone sideways to play", "Girá el celular para jugar")}

@@ -30,14 +30,14 @@ const FAKE = `window.__ads=[];window.adsbygoogle={push(c){window.__ads.push(c);
     }, adsOn);
     await page.reload();
     await page.waitForTimeout(1500);
-    await page.locator("button", { hasText: "Create Party & Generate" }).click();
+    await page.locator("button", { hasText: "Host a party" }).click();
     await page.waitForURL("**/party/*");
     await page.waitForTimeout(1500);
-    await page.locator("button", { hasText: "Launch for Party" }).first().dispatchEvent("click");
+    await page.locator("button", { hasText: "Start for everyone" }).first().dispatchEvent("click");
     await page.locator("canvas").waitFor();
     return { page, requests: () => requests };
   };
-  const overlay = (page) => page.getByText(/Commercial Break|Sponsored Reward/).count();
+  const overlay = (page) => page.getByText(/Short ad break|Watch this to get/).count();
 
   const off = await start({ adsOn: false, google: true });
   await off.page.waitForTimeout(1000);
@@ -61,10 +61,10 @@ const FAKE = `window.__ads=[];window.adsbygoogle={push(c){window.__ads.push(c);
   }
 
   const blocked = await start({ adsOn: true, google: false });
-  await blocked.page.getByText(/Resuming in/).waitFor();
+  await blocked.page.getByText(/Back in/).waitFor();
   check("ad blocker: our placeholder shows", true);
   // The countdown runs slowly while several games load at once
-  await blocked.page.getByText(/Resuming in/).waitFor({ state: "hidden", timeout: 60000 });
+  await blocked.page.getByText(/Back in/).waitFor({ state: "hidden", timeout: 60000 });
   check("ad blocker: the game continues after it", true);
 
   await browser.close();

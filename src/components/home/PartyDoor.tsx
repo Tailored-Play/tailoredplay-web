@@ -67,11 +67,11 @@ export function JoinForm() {
       </label>
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative">
-          <div className="flex gap-1.5" aria-hidden="true">
+          <div className="flex gap-1 sm:gap-1.5" aria-hidden="true">
             {Array.from({ length: CODE_LENGTH }, (_, i) => (
               <span
                 key={i}
-                className={`flex h-13 w-10 items-center justify-center rounded-lg bg-white pb-0.5 font-display text-2xl font-extrabold shadow-[0_4px_0_var(--color-sun-deep)] sm:w-11 ${
+                className={`flex h-13 w-9 items-center justify-center rounded-lg bg-white pb-0.5 font-display text-2xl font-extrabold shadow-[0_4px_0_var(--color-sun-deep)] sm:w-11 ${
                   isFocused && i === Math.min(code.length, CODE_LENGTH - 1)
                     ? "ring-3 ring-play"
                     : ""

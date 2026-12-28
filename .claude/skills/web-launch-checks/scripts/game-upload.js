@@ -31,9 +31,7 @@ const sql = async (statement) =>
     await route.fulfill({ status: 200, headers: cors });
   });
 
-  await page.goto(BASE);
-  await page.waitForTimeout(1000);
-  await page.locator("header button").last().click();
+  await page.goto(`${BASE}/account`);
   await page.getByLabel("Email", { exact: true }).fill("uploader@example.com");
   await page.getByRole("button", { name: "Send me a code" }).click();
   await page.getByLabel("Code from the email").fill("123456");
@@ -45,17 +43,17 @@ const sql = async (statement) =>
   const upload = async () => {
     const zip = new JSZip();
     for (const name of ["loader.js", "framework.js.br", "wasm.br", "data.br"]) zip.file(`Build/WebGL_Build.${name}`, name);
-    await page.locator("li, div", { hasText: "Abyssal Relics" }).getByRole("button", { name: /edit/i }).first().click();
-    await page.locator('input[type="file"]').first().setInputFiles({
+    await page.getByRole("button", { name: "Edit Abyssal Relics" }).click();
+    await page.getByLabel("Zip with the web build").setInputFiles({
       name: "game.zip", mimeType: "application/zip", buffer: await zip.generateAsync({ type: "nodebuffer" }),
     });
-    await page.getByText("Extracted 4").waitFor();
-    await page.getByRole("button", { name: /Update Game/ }).click();
+    await page.getByText("Found 4 game files").waitFor();
+    await page.getByRole("button", { name: "Save game" }).click();
   };
   const address = async () => (await sql("select r2_base_url from games where slug = 'abyssal-relics'"))[0].r2_base_url;
 
   await upload();
-  await page.getByText(/saved! Build Base URL/).waitFor();
+  await page.getByText("Abyssal Relics is saved.").waitFor();
   const first = await address();
   check("the game points at its own version folder", /\/builds\/abyssal-relics\/\d{14}$/.test(first), first);
   check("all four files arrive", uploads.length === 4);
@@ -63,6 +61,17 @@ const sql = async (statement) =>
   const wasm = uploads.find((u) => u.url.pathname.endsWith(".wasm.br"));
   check("compressed files say so", wasm?.headers["content-encoding"] === "br" && wasm.headers["content-type"] === "application/wasm");
   check("the files can be read back", (await fetch(`${first}/Build.loader.js`)).ok);
+
+  // A picture of any kind arrives as a WebP
+  await page.getByRole("button", { name: "Edit Abyssal Relics" }).click();
+  const png = await page.screenshot();
+  await page.getByLabel("Cover").setInputFiles({ name: "cover.png", mimeType: "image/png", buffer: png });
+  await page.getByText("Picture uploaded").waitFor();
+  await page.getByLabel("One line about it", { exact: true }).fill("Edited line");
+  await page.getByRole("button", { name: "Save game" }).click();
+  await page.getByText("Abyssal Relics is saved.").waitFor();
+  const [game] = await sql("select tagline, thumbnail_url, translations from games where slug = 'abyssal-relics'");
+  check("a cover is uploaded as WebP and texts are saved", /\/images\/image-[\d-]+\.webp$/.test(game.thumbnail_url) && game.tagline === "Edited line" && Boolean(game.translations.es?.tagline), game.thumbnail_url);
 
   isRefused = true;
   await upload();

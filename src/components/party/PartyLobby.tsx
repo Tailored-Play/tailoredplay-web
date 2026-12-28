@@ -85,7 +85,7 @@ export function PartyLobby({
         </div>
         {text.steps.length > 0 && (
           <details className="border-t-2 border-line px-6">
-            <summary className="flex min-h-12 cursor-pointer items-center font-semibold">
+            <summary className="cursor-pointer py-3 font-semibold">
               {t("How to play", "Cómo se juega")}
             </summary>
             <ol className="list-decimal space-y-1.5 pb-5 pl-5 leading-relaxed">

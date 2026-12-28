@@ -171,7 +171,7 @@ export function GamesPanel() {
                 className="h-16 w-28 rounded-xl"
               />
               <div className="min-w-48 flex-1">
-                <h3 className="text-xl">{game.title}</h3>
+                <h2 className="text-xl">{game.title}</h2>
                 <p className="text-ink-soft">
                   {!game.is_published ? "Hidden" : game.coming_soon ? "Coming soon" : "Published"},{" "}
                   {game.min_players} to {game.max_players} players

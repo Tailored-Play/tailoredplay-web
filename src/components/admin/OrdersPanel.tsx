@@ -132,7 +132,7 @@ export function OrdersPanel() {
         </ul>
         {closed.length > 0 && (
           <details className="mt-4">
-            <summary className="flex min-h-11 cursor-pointer items-center font-semibold">
+            <summary className="cursor-pointer py-3 font-semibold">
               Closed requests ({closed.length})
             </summary>
             <ul className="divide-y-2 divide-line">

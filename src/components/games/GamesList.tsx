@@ -87,7 +87,7 @@ export function GamesList() {
           </button>
         </div>
       ) : games.length === 1 ? (
-        <GameFeature game={games[0]} />
+        <GameFeature game={games[0]} title="h2" />
       ) : (
         <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {shown.map((game) => (

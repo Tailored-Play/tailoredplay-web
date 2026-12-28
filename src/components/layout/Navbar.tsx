@@ -36,7 +36,7 @@ function LanguageSwitch() {
           key={code}
           type="button"
           lang={code}
-          aria-label={names[code]}
+          title={names[code]}
           aria-pressed={lang === code}
           onClick={() => setLang(code)}
           className={`min-h-11 min-w-11 rounded-xl text-sm font-bold ${

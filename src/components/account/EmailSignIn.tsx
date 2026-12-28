@@ -35,7 +35,7 @@ export function EmailSignIn({ reason }: { reason: string }) {
 
   return (
     <form onSubmit={handleSubmit} className="max-w-md rounded-3xl bg-white p-5">
-      <h3 className="text-xl">{t("Sign in with your email", "Entrá con tu correo")}</h3>
+      <h2 className="text-xl">{t("Sign in with your email", "Entrá con tu correo")}</h2>
       <p className="mt-1 text-ink-soft">{reason}</p>
       <div className="mt-4 space-y-3">
         {!kind ? (

@@ -66,13 +66,14 @@ export function PlanSettings({
       </p>
       <div className="mt-4 space-y-3">
         {PLANS.map((plan) => (
-          <fieldset
+          <section
             key={plan.price}
+            aria-label={plan.title}
             className="rounded-2xl bg-mist p-4"
           >
-            <legend className="float-left w-full text-lg font-bold">
+            <h3 className="text-lg font-bold">
               {plan.title}
-            </legend>
+            </h3>
             <label className="flex min-h-11 items-center gap-2">
               <input
                 type="checkbox"
@@ -103,7 +104,7 @@ export function PlanSettings({
               />
               Gives in-game rewards without watching an ad
             </label>
-          </fieldset>
+          </section>
         ))}
       </div>
       <button
