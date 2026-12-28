@@ -1,12 +1,13 @@
 "use client";
 
 import React, { useState } from "react";
+import { GoogleButton } from "@/components/account/GoogleButton";
 import { useLang } from "@/lib/i18n";
 import { sendEmailCode, verifyEmailCode } from "@/lib/store/platform-store";
 import { useAuth } from "@/providers/AuthProvider";
 
-/** Sign in or create an account with a code sent by email. No password. */
-export function EmailSignIn({ reason }: { reason: string }) {
+/** Sign in or create an account, with Google or with a code sent by email. No password. */
+export function SignIn({ reason }: { reason: string }) {
   const { refreshState } = useAuth();
   const { t } = useLang();
   const [email, setEmail] = useState("");
@@ -35,8 +36,9 @@ export function EmailSignIn({ reason }: { reason: string }) {
 
   return (
     <form onSubmit={handleSubmit} className="max-w-md rounded-3xl bg-white p-5">
-      <h2 className="text-xl">{t("Sign in with your email", "Entrá con tu correo")}</h2>
+      <h2 className="text-xl">{t("Sign in", "Entrá a tu cuenta")}</h2>
       <p className="mt-1 text-ink-soft">{reason}</p>
+      {!kind && <GoogleButton />}
       <div className="mt-4 space-y-3">
         {!kind ? (
           <input

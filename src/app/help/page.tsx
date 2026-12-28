@@ -26,7 +26,7 @@ export default function HelpPage() {
             title: "Does anyone need an account?",
             body: (
               <p>
-                No. Everyone gets a name and can change it. Sign in with your email
+                No. Everyone gets a name and can change it. Sign in
                 only if you want to keep your points and passes on other devices.
               </p>
             ),
@@ -97,8 +97,8 @@ export default function HelpPage() {
             title: "¿Alguien necesita una cuenta?",
             body: (
               <p>
-                No. Cada persona recibe un nombre y lo puede cambiar. Entrá con tu
-                correo solo si querés conservar tus puntos y pases en otros
+                No. Cada persona recibe un nombre y lo puede cambiar. Entrá a tu
+                cuenta solo si querés conservar tus puntos y pases en otros
                 dispositivos.
               </p>
             ),

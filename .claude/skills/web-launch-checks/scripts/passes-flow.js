@@ -86,7 +86,7 @@ const webhook = async (id, secret = process.env.WEBHOOK_SECRET) => {
   // Buyer: must sign in, uses a free code, then pays with a discount
   const buyer = await open();
   await buyer.goto(`${BASE}/passes`);
-  await buyer.getByText("Sign in with your email").waitFor();
+  await buyer.getByRole("heading", { name: "Sign in", exact: true }).waitFor();
   check("a guest cannot pay", (await buyer.getByRole("button", { name: "Pay with Mercado Pago" }).count()) === 0);
   await a11y(buyer, "passes page");
   await signIn(buyer, "buyer@example.com");

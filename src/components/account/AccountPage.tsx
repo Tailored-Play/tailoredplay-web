@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { EmailSignIn } from "@/components/account/EmailSignIn";
+import { SignIn } from "@/components/account/SignIn";
 import { MyPasses } from "@/components/account/MyPasses";
 import { NameForm } from "@/components/account/NameForm";
 import { formatDate, useLang } from "@/lib/i18n";
@@ -73,7 +73,7 @@ export function AccountPage() {
             </section>
           ) : (
             isLiveSupabase && (
-              <EmailSignIn
+              <SignIn
                 reason={t(
                   "You are playing as a guest. Sign in to keep your name, points and passes on every device.",
                   "Estás jugando como invitado. Entrá para conservar tu nombre, tus puntos y tus pases en todos tus dispositivos."

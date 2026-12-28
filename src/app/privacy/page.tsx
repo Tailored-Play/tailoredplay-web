@@ -39,12 +39,19 @@ export default function PrivacyPage() {
           {
             title: "When you sign in or get a pass",
             body: (
-              <p>
-                Signing in is optional. We keep your email to recognise your
-                account, and other players cannot see it. We keep a record of your
-                passes. Mercado Pago handles payments and receives your email. We
-                never see your card.
-              </p>
+              <>
+                <p>
+                  Signing in is optional. We keep your email to recognise your
+                  account, and other players cannot see it. We keep a record of your
+                  passes. Mercado Pago handles payments and receives your email. We
+                  never see your card.
+                </p>
+                <p>
+                  If you sign in with Google, Google also gives us your name and
+                  picture. Our sign-in system stores them, but we do not use them
+                  or show them to anyone.
+                </p>
+              </>
             ),
           },
           {
@@ -94,14 +101,21 @@ export default function PrivacyPage() {
             ),
           },
           {
-            title: "Cuando entrás con tu correo o tenés un pase",
+            title: "Cuando entrás a tu cuenta o tenés un pase",
             body: (
-              <p>
-                Entrar con tu correo es opcional. Lo guardamos para reconocer tu
-                cuenta, y los demás jugadores no lo ven. Guardamos un registro de
-                tus pases. Mercado Pago se ocupa de los pagos y recibe tu correo.
-                Nunca vemos tu tarjeta.
-              </p>
+              <>
+                <p>
+                  Entrar a una cuenta es opcional. Guardamos tu correo para
+                  reconocerla, y los demás jugadores no lo ven. Guardamos un registro de
+                  tus pases. Mercado Pago se ocupa de los pagos y recibe tu correo.
+                  Nunca vemos tu tarjeta.
+                </p>
+                <p>
+                  Si entrás con Google, Google también nos da tu nombre y tu foto.
+                  Nuestro sistema de cuentas los guarda, pero no los usamos ni se
+                  los mostramos a nadie.
+                </p>
+              </>
             ),
           },
           {

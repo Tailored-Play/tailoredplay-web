@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { EmailSignIn } from "@/components/account/EmailSignIn";
+import { SignIn } from "@/components/account/SignIn";
 import { formatArs, useLang } from "@/lib/i18n";
 import { codeErrorText, planTitle, quotePass } from "@/lib/passes";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
@@ -200,7 +200,7 @@ export function PassShop({
       </form>
 
       {isGuest ? (
-        <EmailSignIn
+        <SignIn
           reason={t(
             "Your pass is tied to your email, so you keep it on every device.",
             "Tu pase queda unido a tu correo, así lo tenés en todos tus dispositivos."

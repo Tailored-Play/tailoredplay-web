@@ -22,6 +22,7 @@ Read `web/AGENTS.md` and the relevant page in `node_modules/next/dist/docs/` bef
 - `src/app/party/[invite_code]/page.tsx`: lobby, game and podium. `src/components/unity/UnityGameCanvas.tsx`: game embed, bridge, ads and developer tools.
 - `src/lib/i18n.ts`: `t("English", "Español")` for every text a player sees. Keep both languages.
 - `src/app/globals.css`: colours and the shared classes (`btn`, `card`, `field`, `link`).
+- `src/lib/google-sign-in.ts`, `/auth/callback`: Google sign-in. The button shows only while Google is on in Supabase, which also needs "Allow manual linking" and the exact return address of every host. Needs no key in this repository.
 - `src/lib/passes.ts`, `src/components/account/`: passes. A bought pass waits until the host starts it; started passes are not refundable.
 - `src/lib/showcase.ts`: rules of the showcase rows, the finder and queues. All of it stays hidden until 8 games can be played (`SHOWCASE_MIN_GAMES`). `parties.game_queue` holds a party's queue. No game starts with fewer than 2 players: the party page checks who is online, and a database trigger checks the roster.
 - `src/lib/sample-games.ts`: made-up games for testing. Only with `NEXT_PUBLIC_SAMPLE_GAMES=true` and no Supabase address. Delete once the catalog is long enough.

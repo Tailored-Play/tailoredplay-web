@@ -1,5 +1,6 @@
 // Stand-in Supabase for browser checks: the real migrations and access rules on a
 // throwaway Postgres, with just enough auth and REST. Every email code is 123456.
+// POST /google sets who Google says is there: {"email": "...", "on": true, "cancel": false}.
 // Usage, from web/: node .claude/skills/web-launch-checks/scripts/test-supabase.mjs [port]
 // Listens on this computer only: /sql runs any statement without checks.
 import http from "node:http";
@@ -12,6 +13,8 @@ const { db } = await createTestDatabase([]);
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const users = new Map();
 const codes = new Map();
+const google = { email: "google@example.com", on: true, cancel: false };
+const googleTrips = new Map();
 const id = (name) => `"${String(name).replace(/[^a-z0-9_]/gi, "")}"`;
 
 const publicUser = (u) => ({
@@ -105,6 +108,55 @@ async function auth(req, url, body) {
       [u.id]
     );
     return [200, session(u)];
+  }
+  if (path === "/settings") return [200, { external: { google: google.on } }];
+  if (path === "/user/identities/authorize" || path === "/authorize") {
+    // The real list of return addresses is exact, so this one is too
+    const back = url.searchParams.get("redirect_to") ?? "";
+    if (!/^http:\/\/localhost:\d+\/auth\/callback$/.test(back)) {
+      return [400, { error_code: "validation_failed", msg: "redirect not allowed" }];
+    }
+    const isLink = path !== "/authorize";
+    if (isLink && !me) return [401, { error_code: "bad_jwt", msg: "no user" }];
+    const trip = crypto.randomUUID();
+    googleTrips.set(trip, {
+      back,
+      link: isLink ? me : null,
+      challenge: url.searchParams.get("code_challenge"),
+    });
+    const there = `http://localhost:${PORT}/auth/v1/fake-google?trip=${trip}`;
+    return isLink ? [200, { url: there }] : [302, there];
+  }
+  if (path === "/fake-google") {
+    const trip = googleTrips.get(url.searchParams.get("trip"));
+    const fail = (error, code) => {
+      const query = new URLSearchParams({ error, ...(code && { error_code: code }), error_description: "refused" });
+      return [302, `${trip.back}?${query}#${query}`];
+    };
+    if (google.cancel) return fail("access_denied");
+    const known = [...users.values()].find((u) => u.google === google.email);
+    const same = byEmail(google.email);
+    if (trip.link && known) return fail("invalid_request", "identity_already_exists");
+    if (trip.link && same) return fail("invalid_request", "email_exists");
+    const u = trip.link ?? known ?? same;
+    if (!u) return fail("server_error", "unexpected_failure");
+    Object.assign(u, { email: google.email, google: google.email, is_anonymous: false });
+    await db.query(
+      "update auth.users set email = $1, is_anonymous = false where id = $2",
+      [u.email, u.id]
+    );
+    trip.user = u;
+    const code = crypto.randomUUID();
+    googleTrips.set(code, trip);
+    return [302, `${trip.back}?code=${code}`];
+  }
+  if (path === "/token" && url.searchParams.get("grant_type") === "pkce") {
+    const trip = googleTrips.get(body.auth_code);
+    googleTrips.delete(body.auth_code);
+    const sent = crypto.createHash("sha256").update(body.code_verifier ?? "").digest("base64url");
+    return trip?.challenge === sent
+      ? [200, session(trip.user)]
+      : [400, { error_code: "bad_code_verifier", msg: "code challenge does not match" }];
   }
   if (path === "/token") return [200, session(users.get(body.refresh_token))];
   if (path === "/logout") return [204];
@@ -229,6 +281,7 @@ http
     req.on("end", async () => {
       const url = new URL(req.url, "http://localhost");
       const send = (status, data) => {
+        if (status === 302) return res.writeHead(302, { location: data }).end();
         res.writeHead(status, {
           "access-control-allow-origin": "*",
           "access-control-allow-headers":
@@ -244,6 +297,7 @@ http
         if (url.pathname === "/sql") {
           return send(200, (await db.query(body.sql)).rows);
         }
+        if (url.pathname === "/google") return send(200, Object.assign(google, body));
         if (url.pathname === "/net") return send(200, realtime.control(body));
         if (url.pathname.startsWith("/auth")) {
           return send(...(await auth(req, url, body)));
