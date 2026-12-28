@@ -1,6 +1,6 @@
 // Preload into `next start` (NODE_OPTIONS=--require=...) so that checkout never
 // leaves this computer. "ORD1~paid", "ORD1~cheap" and "ORD1~refunded" let a check
-// choose the state that Mercado Pago reports.
+// choose the state that Mercado Pago reports. The site asks for ids in capitals.
 const realFetch = globalThis.fetch;
 const orders = (globalThis.__mpOrders ??= new Map());
 
@@ -23,11 +23,11 @@ globalThis.fetch = async (input, init) => {
   const [id, state] = decodeURIComponent(url.split("/").pop()).split("~");
   const order = orders.get(id);
   if (!order) return Response.json({}, { status: 404 });
-  const isRefunded = state === "refunded" || order.refunded === true;
+  const isRefunded = state === "REFUNDED" || order.refunded === true;
   return Response.json({
     ...order,
     status: isRefunded ? "refunded" : "processed",
     status_detail: isRefunded ? "refunded" : "accredited",
-    ...(state === "cheap" ? { total_amount: "1.00" } : {}),
+    ...(state === "CHEAP" ? { total_amount: "1.00" } : {}),
   });
 };

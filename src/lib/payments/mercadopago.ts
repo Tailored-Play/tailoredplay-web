@@ -14,7 +14,10 @@ export interface MercadoPagoOrder {
   transactions?: { chargebacks?: unknown[] };
 }
 
-/** Same check as WebhookSignatureValidator in Mercado Pago's official SDK 3.7. */
+/**
+ * Same check as WebhookSignatureValidator in Mercado Pago's official SDK 3.7. Their
+ * guide says ids with letters are signed in lowercase, so both spellings are accepted.
+ */
 export function isValidWebhookSignature(params: {
   signature: string | null;
   requestId: string | null;
@@ -31,18 +34,20 @@ export function isValidWebhookSignature(params: {
   const received = parts.get("v1");
   if (!ts || !/^\d+$/.test(ts) || !received) return false;
 
-  const manifest =
-    `id:${params.dataId};` +
-    (params.requestId ? `request-id:${params.requestId};` : "") +
-    `ts:${ts};`;
-  const expected = Buffer.from(
-    crypto.createHmac("sha256", params.secret).update(manifest).digest("hex")
-  );
   const actual = Buffer.from(received);
-  return (
-    expected.length === actual.length &&
-    crypto.timingSafeEqual(expected, actual)
-  );
+  return [params.dataId, params.dataId.toLowerCase()].some((id) => {
+    const manifest =
+      `id:${id};` +
+      (params.requestId ? `request-id:${params.requestId};` : "") +
+      `ts:${ts};`;
+    const expected = Buffer.from(
+      crypto.createHmac("sha256", params.secret).update(manifest).digest("hex")
+    );
+    return (
+      expected.length === actual.length &&
+      crypto.timingSafeEqual(expected, actual)
+    );
+  });
 }
 
 /** What an order fetched from Mercado Pago means for the pass it pays for. */

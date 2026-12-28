@@ -24,7 +24,7 @@ const webhook = async (id, secret = process.env.WEBHOOK_SECRET) => {
   const ts = Date.now();
   const v1 = crypto
     .createHmac("sha256", secret)
-    .update(`id:${id};request-id:r1;ts:${ts};`)
+    .update(`id:${id.toLowerCase()};request-id:r1;ts:${ts};`)
     .digest("hex");
   const response = await fetch(
     `${BASE}/api/webhooks/mercadopago?data.id=${encodeURIComponent(id)}&type=order`,

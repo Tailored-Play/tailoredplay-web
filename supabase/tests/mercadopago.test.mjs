@@ -15,6 +15,8 @@ test("only messages signed by Mercado Pago are accepted", () => {
   const check = (over) =>
     isValidWebhookSignature({ signature, requestId: "req-1", dataId: "ORD01", secret, ...over });
   assert.equal(check({}), true);
+  // Ids with letters arrive signed in lowercase
+  assert.equal(check({ signature: sign("ord01", "req-1", "1742505638683") }), true);
   assert.equal(check({ dataId: "ORD02" }), false);
   assert.equal(check({ requestId: "req-2" }), false);
   assert.equal(check({ secret: "other" }), false);

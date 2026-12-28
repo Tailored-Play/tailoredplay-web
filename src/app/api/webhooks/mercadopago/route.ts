@@ -38,7 +38,9 @@ export async function POST(req: NextRequest) {
   if (req.nextUrl.searchParams.get("type") !== "order") return ignored;
 
   try {
-    const order = await fetchOrder(accessToken, dataId);
+    // Their notices may carry the id in lowercase, but orders are only found in capitals
+    const orderId = dataId.toUpperCase();
+    const order = await fetchOrder(accessToken, orderId);
     const reference = order?.external_reference ?? "";
     if (!order || !UUID.test(reference)) return ignored;
 
@@ -58,7 +60,7 @@ export async function POST(req: NextRequest) {
         outcome === "paid"
           ? await supabase.rpc("complete_pass_order", {
               p_order: reference,
-              p_provider_order_id: dataId,
+              p_provider_order_id: orderId,
             })
           : await supabase.rpc("refund_pass_order", { p_order: reference });
       if (result.error) throw result.error;
