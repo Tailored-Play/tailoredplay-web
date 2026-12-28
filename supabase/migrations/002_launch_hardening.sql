@@ -76,11 +76,13 @@ $$;
 
 -- -----------------------------------------------------------------------------
 -- 2. PRIVILEGED COLUMN PROTECTION TRIGGERS (B5)
+-- These run as the caller (security invoker). As security definer, current_user
+-- would always be the owner and the first check would let everyone through.
 -- -----------------------------------------------------------------------------
 create or replace function public.protect_profile_privileged_columns()
 returns trigger
 language plpgsql
-security definer
+security invoker
 set search_path = public
 as $$
 begin
@@ -109,7 +111,7 @@ create trigger trg_protect_profile_privileged_columns
 create or replace function public.protect_party_privileged_columns()
 returns trigger
 language plpgsql
-security definer
+security invoker
 set search_path = public
 as $$
 begin
@@ -135,7 +137,7 @@ create trigger trg_protect_party_privileged_columns
 create or replace function public.protect_party_member_role()
 returns trigger
 language plpgsql
-security definer
+security invoker
 set search_path = public
 as $$
 begin
@@ -143,8 +145,10 @@ begin
     return new;
   end if;
 
-  if new.role is distinct from old.role then
-    raise exception 'Cannot modify party member role';
+  if new.role is distinct from old.role
+     or new.party_id is distinct from old.party_id
+     or new.user_id is distinct from old.user_id then
+    raise exception 'Cannot modify party member role or party';
   end if;
 
   return new;
@@ -197,7 +201,8 @@ drop policy if exists "Host or admin can update party" on public.parties;
 
 create policy "Parties are viewable only by members, host, or admins"
   on public.parties for select using (
-    public.is_party_member(id) or public.is_admin()
+    -- host_id is checked directly so a host can read back the party being created
+    auth.uid() = host_id or public.is_party_member(id) or public.is_admin()
   );
 
 create policy "Authenticated users can create standard parties"
@@ -213,6 +218,7 @@ create policy "Host or admin can update party"
 -- PARTY_MEMBERS
 drop policy if exists "Party members are viewable by everyone" on public.party_members;
 drop policy if exists "Users can join parties or host can manage members" on public.party_members;
+drop policy if exists "Hosts can add themselves to their own party" on public.party_members;
 drop policy if exists "Users can update their own connection status or host/admin can update" on public.party_members;
 
 create policy "Party members viewable only by party members or admins"
@@ -220,18 +226,18 @@ create policy "Party members viewable only by party members or admins"
     public.is_party_member(party_id) or public.is_admin()
   );
 
-create policy "Users can join parties with derived role"
+-- Guests join only through join_party_by_invite_code, which checks the code and
+-- the size limit. A host may add their own row when creating a party.
+create policy "Hosts can add themselves to their own party"
   on public.party_members for insert with check (
     public.is_admin()
     or (
       auth.uid() = user_id
-      and role = case
-        when exists (
-          select 1 from public.parties p
-          where p.id = party_id and p.host_id = auth.uid()
-        ) then 'host'
-        else 'player'
-      end
+      and role = 'host'
+      and exists (
+        select 1 from public.parties p
+        where p.id = party_id and p.host_id = auth.uid()
+      )
     )
   );
 
@@ -469,8 +475,7 @@ begin
           and public.is_party_member(substring(topic from 7)::uuid)
         )
     $p2$;
+  else
+    raise exception 'realtime.messages is missing: private party channels cannot be protected';
   end if;
-exception
-  when others then
-    null;
 end $$;
