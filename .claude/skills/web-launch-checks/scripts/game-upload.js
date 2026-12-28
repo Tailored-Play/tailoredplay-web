@@ -1,11 +1,12 @@
 // The admin page uploads a Unity .zip to storage and the catalog points at it.
-// Same setup as passes-flow.js, plus fake-r2.mjs, NEXT_PUBLIC_R2_PUBLIC_URL set to
-// it when building, and stub R2_* keys when starting.
+// Same setup as passes-flow.js, plus fake-r2.mjs, NEXT_PUBLIC_R2_PUBLIC_URL=https://files.example
+// when building and starting (games refuse files that are not on https), and stub R2_* keys when starting.
 const { chromium } = require("playwright-core");
 const JSZip = require("jszip");
 const BASE = process.env.BASE ?? "http://localhost:3068";
 const SUPA = process.env.SUPA ?? "http://localhost:3056";
 const R2 = process.env.R2 ?? "http://localhost:3058";
+const FILES = "https://files.example";
 let failures = 0;
 const check = (name, ok, extra = "") => {
   if (!ok) failures++;
@@ -29,6 +30,11 @@ const sql = async (statement) =>
     uploads.push({ url, headers: request.headers() });
     await fetch(`${R2}/${url.pathname.slice(url.pathname.indexOf("/builds/") + 1)}`, { method: "PUT", body: request.postDataBuffer() });
     await route.fulfill({ status: 200, headers: cors });
+  });
+
+  await context.route(`${FILES}/**`, async (route) => {
+    const stored = await fetch(route.request().url().replace(FILES, R2));
+    await route.fulfill({ status: stored.status, headers: { "access-control-allow-origin": "*" }, body: Buffer.from(await stored.arrayBuffer()) });
   });
 
   await page.goto(`${BASE}/account`);
@@ -60,7 +66,7 @@ const sql = async (statement) =>
   check("no checksum of an empty file is signed", uploads.every((u) => !u.url.search.includes("checksum")));
   const wasm = uploads.find((u) => u.url.pathname.endsWith(".wasm.br"));
   check("compressed files say so", wasm?.headers["content-encoding"] === "br" && wasm.headers["content-type"] === "application/wasm");
-  check("the files can be read back", (await fetch(`${first}/Build.loader.js`)).ok);
+  check("the files can be read back", (await fetch(`${first.replace(FILES, R2)}/Build.loader.js`)).ok);
 
   // A picture of any kind arrives as a WebP
   await page.getByRole("button", { name: "Edit Abyssal Relics" }).click();
