@@ -80,7 +80,7 @@ export function Navbar() {
       >
         {t("Skip to content", "Ir al contenido")}
       </a>
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 px-4 py-2 sm:flex-nowrap sm:px-6">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 px-4 py-2 min-[44rem]:flex-nowrap sm:px-6">
         <Link
           href="/"
           className="flex min-h-11 items-center gap-2 font-display text-xl font-extrabold"
@@ -92,7 +92,7 @@ export function Navbar() {
 
         <nav
           aria-label={t("Main", "Principal")}
-          className="order-last -ml-2 flex w-full sm:order-none sm:ml-0 sm:w-auto sm:flex-1"
+          className="order-last -ml-2 flex w-full min-[44rem]:order-none min-[44rem]:ml-0 min-[44rem]:w-auto min-[44rem]:flex-1"
         >
           {links.map(({ href, label }) => (
             <Link
@@ -119,12 +119,12 @@ export function Navbar() {
           <ThemeSwitch />
           <LanguageSwitch />
           {isLoading || !profile ? (
-            <div className="h-11 w-11 animate-pulse rounded-xl bg-mist sm:w-36" />
+            <div className="h-11 w-11 animate-pulse rounded-xl bg-mist lg:w-36" />
           ) : (
             <Link
               href="/account"
               aria-label={`${t("Your account", "Tu cuenta")}: ${profile.username}`}
-              className="flex min-h-11 items-center gap-2 rounded-xl bg-mist py-1 pl-1.5 pr-1.5 font-semibold hover:bg-line sm:pr-3"
+              className="flex min-h-11 items-center gap-2 rounded-xl bg-mist py-1 pl-1.5 pr-1.5 font-semibold hover:bg-line lg:pr-3"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -132,7 +132,7 @@ export function Navbar() {
                 alt=""
                 className="h-8 w-8 rounded-lg"
               />
-              <span className="hidden max-w-36 truncate text-sm sm:block">
+              <span className="hidden max-w-36 truncate text-sm lg:block">
                 {profile.username}
               </span>
             </Link>

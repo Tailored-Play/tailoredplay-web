@@ -45,6 +45,20 @@ const check = (name, ok, extra = "") => {
     visit("phone", { width: 375, height: 812 }, "es-AR"),
   ]);
 
+  // Sideways phones and tablets: every page fits the width
+  const between = await (await browser.newContext({ locale: "es-AR" })).newPage();
+  for (const width of [568, 640, 704, 740, 844, 932, 1024]) {
+    await between.setViewportSize({ width, height: 390 });
+    const tooWide = [];
+    for (const path of ["", "games", "account", "passes"]) {
+      await between.goto(`${BASE}/${path}`);
+      await between.locator("header img").waitFor();
+      const extra = await between.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      if (extra > 0) tooWide.push(`/${path} by ${extra}px`);
+    }
+    check(`${width}px wide: nothing sticks out`, tooWide.length === 0, tooWide.join(", "));
+  }
+
   // The passes window, from a party with ads on
   await page.evaluate(() => {
     const m = JSON.parse(localStorage.tp_monetization_v1);

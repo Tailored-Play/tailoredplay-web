@@ -3,9 +3,9 @@
 import { useMemo } from "react";
 import Link from "next/link";
 import { WebBannerAdSlot } from "@/components/ads/AdOverlayController";
-import { GameCard, GameFeature } from "@/components/games/GameCard";
+import { GameCard } from "@/components/games/GameCard";
 import { Showcase } from "@/components/games/Showcase";
-import { TableHighlight, WideHighlight } from "@/components/home/Highlight";
+import { Highlight } from "@/components/home/Highlight";
 import { JoinForm, useHostParty } from "@/components/home/PartyDoor";
 import { hasActivePass } from "@/lib/passes";
 import { useLang } from "@/lib/i18n";
@@ -17,8 +17,6 @@ import { useSpotlight } from "@/lib/use-spotlight";
 import { useAuth } from "@/providers/AuthProvider";
 import { Game } from "@/types/database";
 
-// Two looks of the first screen, to compare. The one that is not chosen goes away.
-const IS_WIDE = process.env.NEXT_PUBLIC_HOME_HIGHLIGHT === "wide";
 const NO_GAMES: Game[] = [];
 
 export default function HomePage() {
@@ -63,12 +61,8 @@ export default function HomePage() {
   return (
     <>
       <section className="relative overflow-hidden bg-stage">
-        <div
-          className={`mx-auto max-w-7xl px-4 pb-16 pt-10 sm:px-6 lg:pb-24 lg:pt-16 ${
-            IS_WIDE ? "" : "grid items-center gap-12 lg:grid-cols-[1fr_1.05fr]"
-          }`}
-        >
-          <div className={IS_WIDE ? "lg:w-[44%]" : ""}>
+        <div className="mx-auto max-w-7xl px-4 pb-16 pt-10 sm:px-6 lg:pb-24 lg:pt-16">
+          <div className="lg:w-[44%]">
             <h1 className="text-5xl sm:text-6xl xl:text-7xl">
               {t("Get everyone around the table", "Juntá a todos alrededor de la mesa")}
             </h1>
@@ -95,10 +89,8 @@ export default function HomePage() {
               <JoinForm />
             </div>
           </div>
-
-          {!IS_WIDE && <TableHighlight game={star} spotlight={spotlight} />}
         </div>
-        {IS_WIDE && <WideHighlight game={star} spotlight={spotlight} />}
+        <Highlight game={star} spotlight={spotlight} />
       </section>
 
       {rows.length > 0 && <Showcase rows={rows} spotlight={spotlight} />}
@@ -109,7 +101,8 @@ export default function HomePage() {
           enableWebBanners={monetization.enable_web_banners}
         />
 
-        {!isOpen && (
+        {/* A single game is already at the top */}
+        {!isOpen && games !== null && games.length !== 1 && (
           <section aria-labelledby="games-title" className="pt-16">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <h2 id="games-title" className="text-4xl">
@@ -119,16 +112,12 @@ export default function HomePage() {
                 {t("See all games", "Ver todos los juegos")}
               </Link>
             </div>
-            {games === null ? (
-              <div className="mt-6 h-80 animate-pulse rounded-3xl bg-surface" />
-            ) : games.length === 0 ? (
+            {games.length === 0 ? (
               <p className="card mt-6">
                 {hasFailed
                   ? t("We could not load the games. Please reload the page.", "No pudimos cargar los juegos. Recargá la página.")
                   : t("New games are on their way.", "Hay juegos nuevos en camino.")}
               </p>
-            ) : games.length === 1 ? (
-              <GameFeature game={games[0]} />
             ) : (
               <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
                 {games.slice(0, 6).map((game) => (

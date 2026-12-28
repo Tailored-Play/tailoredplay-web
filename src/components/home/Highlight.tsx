@@ -17,21 +17,6 @@ export const tabNames = (t: Translate): Record<GameRow["key"], string> => ({
   mine: t("You played", "Ya jugaste"),
 });
 
-/** A player's piece, seen from the side. */
-function Pawn({ color, className }: { color: string; className: string }) {
-  return (
-    <svg viewBox="0 0 60 84" className={`pointer-events-none absolute ${className}`} aria-hidden="true">
-      <ellipse cx="30" cy="77" rx="27" ry="6" fill="#14183d" opacity=".18" />
-      <path
-        d="M9 74c0-4 5-6 8-13 3-6 4-13 4-20h18c0 7 1 14 4 20 3 7 8 9 8 13z"
-        fill={color}
-      />
-      <circle cx="30" cy="24" r="19" fill={color} />
-      <path d="M17 19c2-6 7-9 12-9" stroke="#fff" strokeWidth="4" strokeLinecap="round" fill="none" opacity=".55" />
-    </svg>
-  );
-}
-
 /** Back, stop and forward. Anything that moves by itself needs a way to stop it. */
 function Controls({ spotlight }: { spotlight: Spotlight }) {
   const { t } = useLang();
@@ -70,48 +55,8 @@ interface HighlightProps {
   spotlight: Spotlight;
 }
 
-/** The table: a screen in the middle, the players around it. */
-export function TableHighlight({ game, spotlight }: HighlightProps) {
-  const { t } = useLang();
-  const tab = spotlight.stop && tabNames(t)[spotlight.stop.key];
-  return (
-    <div className="relative mx-auto w-full max-w-2xl px-8 py-14 sm:px-12">
-      <div className="absolute inset-x-0 inset-y-4 rounded-[50%] bg-stage-glow" />
-      <Pawn color="#ff5c7a" className="left-[16%] top-0 w-11 sm:w-14" />
-      <Pawn color="#2450f0" className="right-[16%] top-0 w-11 sm:w-14" />
-      <div className="relative rounded-2xl bg-night p-2.5 text-white shadow-[0_10px_0_#000424] sm:p-3">
-        {game && tab && (
-          <div className="flex items-center justify-between gap-3 pb-2 pl-1.5">
-            <p className="min-w-0 truncate">
-              <span className="mr-2.5 text-[0.9375rem] font-semibold text-sun">{tab}</span>
-              <Link
-                href={`/games/${game.slug}`}
-                className="font-display text-xl font-bold -outline-offset-3 hover:underline focus-visible:outline-sun"
-              >
-                {game.title}
-              </Link>
-            </p>
-            <Controls spotlight={spotlight} />
-          </div>
-        )}
-        <div className="aspect-[16/10] w-full overflow-hidden rounded-lg bg-[#242a5c]">
-          <GamePicture
-            key={game?.id}
-            src={game?.thumbnail_url ?? ""}
-            accent={game?.accent_color ?? "#242a5c"}
-            alt={game && !tab ? t(`${game.title}, one of the games`, `${game.title}, uno de los juegos`) : ""}
-            className="h-full w-full motion-safe:animate-[fade-in_400ms_ease-out]"
-          />
-        </div>
-      </div>
-      <Pawn color="#0fa573" className="bottom-1 left-[24%] w-14 sm:w-20" />
-      <Pawn color="var(--color-piece)" className="bottom-1 right-[24%] w-14 sm:w-20" />
-    </div>
-  );
-}
-
-/** Draft: the picture takes the right half of the page, up to its edge, with the game on a card. */
-export function WideHighlight({ game, spotlight }: HighlightProps) {
+/** The picture takes the right half of the page, up to its edge, with the game on a card. */
+export function Highlight({ game, spotlight }: HighlightProps) {
   const { lang, t } = useLang();
   const tab = spotlight.stop && tabNames(t)[spotlight.stop.key];
   if (!game) return <div className="min-h-80 bg-stage-glow lg:absolute lg:inset-y-0 lg:left-[47%] lg:right-0" />;
