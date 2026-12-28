@@ -16,10 +16,8 @@ import { isSupabaseConfigured } from "@/lib/supabase/client";
 import { Person, PlanType, PromoCode } from "@/types/database";
 
 const PLANS = Object.entries(PLAN_TITLES) as Array<[PlanType, string]>;
-const inputClass =
-  "min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-white focus:border-indigo-500 focus:outline-none";
-const buttonClass =
-  "min-h-11 rounded-xl border border-slate-700 bg-slate-800 px-3 text-xs font-semibold text-slate-200 hover:border-indigo-500 hover:text-white";
+const inputClass = "field font-normal";
+const buttonClass = "btn btn-small";
 
 const EMPTY_CODE = {
   code: "",
@@ -91,7 +89,7 @@ export function PassesPanel({ onChanged }: { onChanged: () => void }) {
 
   if (!isOnline) {
     return (
-      <p className="rounded-3xl border border-slate-800 bg-slate-900/90 p-6 text-sm text-slate-300">
+      <p className="card">
         Promo codes and passes for chosen people need the online database.
         Connect Supabase to use them.
       </p>
@@ -105,17 +103,17 @@ export function PassesPanel({ onChanged }: { onChanged: () => void }) {
       {message && (
         <p
           role="status"
-          className="rounded-xl border border-indigo-500/30 bg-indigo-950/40 px-4 py-3 text-xs font-semibold text-slate-100"
+          className="rounded-2xl bg-sun px-4 py-3 font-semibold"
         >
           {message}
         </p>
       )}
 
-      <section className="rounded-3xl border border-slate-800 bg-slate-900/90 p-6">
-        <h2 className="text-base font-bold text-white">Promo codes</h2>
+      <section className="card">
+        <h2 className="text-2xl">Promo codes</h2>
         <form
           onSubmit={handleCreateCode}
-          className="mt-4 grid gap-3 text-xs font-semibold text-slate-300 sm:grid-cols-2"
+          className="mt-4 grid gap-4 font-semibold sm:grid-cols-2"
         >
           <label>
             Code
@@ -183,7 +181,7 @@ export function PassesPanel({ onChanged }: { onChanged: () => void }) {
               type="date"
               value={draft.lastDay}
               onChange={(e) => setDraft({ ...draft, lastDay: e.target.value })}
-              className={`${inputClass} mt-1 scheme-dark`}
+              className={`${inputClass} mt-1`}
             />
           </label>
           <label>
@@ -197,7 +195,7 @@ export function PassesPanel({ onChanged }: { onChanged: () => void }) {
           </label>
           <button
             type="submit"
-            className="min-h-11 rounded-xl bg-indigo-600 px-4 text-xs font-bold text-white hover:bg-indigo-500 sm:col-span-2"
+            className="btn btn-play sm:col-span-2 sm:justify-self-start"
           >
             Create code
           </button>
@@ -207,13 +205,13 @@ export function PassesPanel({ onChanged }: { onChanged: () => void }) {
           {codes.map((c) => (
             <li
               key={c.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-950/70 px-4 py-3 text-xs text-slate-300"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-mist px-4 py-3"
             >
               <span>
-                <strong className="font-mono text-sm text-white">{c.code}</strong>{" "}
+                <strong className="text-lg">{c.code}</strong>{" "}
                 {c.percent_off === 100 ? "Free" : `${c.percent_off}% off`},{" "}
                 {c.plan_type ? PLAN_TITLES[c.plan_type] : "any pass"}
-                <span className="mt-0.5 block text-slate-400">
+                <span className="mt-0.5 block text-ink-soft">
                   Used {c.uses}
                   {c.max_uses ? ` of ${c.max_uses}` : ""}
                   {c.expires_at &&
@@ -238,9 +236,9 @@ export function PassesPanel({ onChanged }: { onChanged: () => void }) {
         </ul>
       </section>
 
-      <section className="rounded-3xl border border-slate-800 bg-slate-900/90 p-6">
-        <h2 className="text-base font-bold text-white">Chosen people</h2>
-        <label className="mt-3 block text-xs font-semibold text-slate-300">
+      <section className="card">
+        <h2 className="text-2xl">Chosen people</h2>
+        <label className="mt-3 block font-semibold">
           Search by email or name
           <input
             type="search"
@@ -249,7 +247,7 @@ export function PassesPanel({ onChanged }: { onChanged: () => void }) {
             className={`${inputClass} mt-1`}
           />
         </label>
-        <p className="mt-2 text-xs text-slate-400">
+        <p className="mt-2 text-ink-soft">
           Someone who has not visited yet will not appear. Send them a code
           instead.
         </p>
@@ -275,10 +273,10 @@ function PersonRow({
   const name = person.email ?? person.username;
 
   return (
-    <li className="rounded-2xl border border-slate-800 bg-slate-950/70 px-4 py-3 text-xs text-slate-300">
-      <strong className="text-sm text-white">{person.username}</strong>{" "}
+    <li className="rounded-2xl bg-mist px-4 py-3">
+      <strong className="text-lg">{person.username}</strong>{" "}
       {person.email ?? "guest, no email"}
-      <span className="block text-slate-400">
+      <span className="block text-ink-soft">
         {person.active_plan_type && person.ad_free_until
           ? `${PLAN_TITLES[person.active_plan_type]} until ${new Date(person.ad_free_until).toLocaleDateString()}`
           : "No pass"}

@@ -1,5 +1,6 @@
 "use client";
 
+import { completeGame, SEED_GAMES, sortGames } from "@/lib/games";
 import {
   EntitlementLog,
   Game,
@@ -57,26 +58,6 @@ export const DEFAULT_MONETIZATION_SETTINGS: MonetizationSettings = {
   lifetime_price_ars: 149000,
   updated_at: "2026-12-27T00:00:00.000Z",
 };
-
-export const SEED_GAMES: Game[] = [
-  {
-    id: "11111111-1111-4111-8111-111111111101",
-    slug: "abyssal-relics",
-    title: "Abyssal Relics",
-    description:
-      "Dive into a shared deep-sea vault with your team. Push your luck, grab cursed relics, and surface before the pressure closes in.",
-    thumbnail_url: "",
-    min_players: 1,
-    max_players: 8,
-    ideal_duration_mins: 10,
-    sync_type: "multiplayer_ngo",
-    r2_base_url: "/builds/abyssal-relics",
-    build_file_prefix: "Build",
-    ads_mode: "inherit",
-    is_published: true,
-    created_at: "2026-12-27T00:00:00.000Z",
-  },
-];
 
 // =============================================================================
 // Local Storage + BroadcastChannel Helpers (Multi-Tab Local Sync)
@@ -462,69 +443,48 @@ export async function getGames(includeUnpublished = false): Promise<Game[]> {
     if (error) {
       throw new Error(`Failed to load games: ${error.message}`);
     }
-    return (data || []) as Game[];
+    return sortGames((data || []) as Game[]);
   }
 
-  const games = readLocal<Game[]>(STORAGE_KEYS.GAMES, SEED_GAMES);
+  const games = sortGames(readLocal<Game[]>(STORAGE_KEYS.GAMES, SEED_GAMES));
   return includeUnpublished ? games : games.filter((g) => g.is_published);
 }
 
-export async function upsertGame(
-  gameInput: Partial<Game> & { title: string; slug: string }
-): Promise<Game> {
-  const games = readLocal<Game[]>(STORAGE_KEYS.GAMES, SEED_GAMES);
-  const existing = games.find(
-    (g) => g.id === gameInput.id || g.slug === gameInput.slug
-  );
-
-  const record: Game = {
-    id:
-      existing?.id ||
-      gameInput.id ||
-      (typeof crypto !== "undefined" && crypto.randomUUID
-        ? crypto.randomUUID()
-        : `game-${Date.now()}`),
-    slug: gameInput.slug,
-    title: gameInput.title,
-    description: gameInput.description ?? existing?.description ?? "",
-    thumbnail_url:
-      gameInput.thumbnail_url ||
-      existing?.thumbnail_url ||
-      "https://images.unsplash.com/photo-1511512578047-dfb367046420?auto=format&fit=crop&w=800&q=80",
-    min_players: Number(gameInput.min_players ?? existing?.min_players ?? 1),
-    max_players: Number(gameInput.max_players ?? existing?.max_players ?? 16),
-    ideal_duration_mins: Number(
-      gameInput.ideal_duration_mins ?? existing?.ideal_duration_mins ?? 15
-    ),
-    sync_type:
-      gameInput.sync_type ?? existing?.sync_type ?? "synced_singleplayer",
-    r2_base_url:
-      gameInput.r2_base_url ??
-      existing?.r2_base_url ??
-      `/builds/${gameInput.slug}`,
-    build_file_prefix:
-      gameInput.build_file_prefix ?? existing?.build_file_prefix ?? "Build",
-    ads_mode: gameInput.ads_mode ?? existing?.ads_mode ?? "inherit",
-    is_published: gameInput.is_published ?? existing?.is_published ?? true,
-    created_at: existing?.created_at ?? new Date().toISOString(),
-  };
-
+/** Adds or changes a game. Fields that are left out keep their value. */
+export async function saveGame(
+  game: Partial<Game> & { title: string; slug: string }
+): Promise<void> {
   const supabase = getSupabaseBrowserClient();
   if (supabase) {
-    await supabase.from("games").upsert(record);
+    const { error } = game.id
+      ? await supabase.from("games").update(game).eq("id", game.id)
+      : await supabase.from("games").insert(game);
+    if (error) throw new Error(error.message);
+    return;
   }
 
-  const next = existing
-    ? games.map((g) => (g.id === record.id ? record : g))
-    : [record, ...games];
-  writeLocal(STORAGE_KEYS.GAMES, next);
-  return record;
+  const games = readLocal<Game[]>(STORAGE_KEYS.GAMES, SEED_GAMES);
+  if (games.some((g) => g.slug === game.slug && g.id !== game.id)) {
+    throw new Error("Another game already uses this address name");
+  }
+  const created = {
+    id: crypto.randomUUID(),
+    created_at: new Date().toISOString(),
+  };
+  writeLocal(
+    STORAGE_KEYS.GAMES,
+    game.id
+      ? games.map((g) => (g.id === game.id ? { ...g, ...game } : g))
+      : [completeGame({ ...created, ...game }), ...games]
+  );
 }
 
 export async function deleteGame(gameId: string): Promise<void> {
   const supabase = getSupabaseBrowserClient();
   if (supabase) {
-    await supabase.from("games").delete().eq("id", gameId);
+    const { error } = await supabase.from("games").delete().eq("id", gameId);
+    if (error) throw new Error(error.message);
+    return;
   }
   const games = readLocal<Game[]>(STORAGE_KEYS.GAMES, SEED_GAMES);
   writeLocal(
@@ -541,6 +501,7 @@ export async function createParty(params: {
   hostProfile: Profile;
   targetPlayers: number;
   targetDurationMins: number;
+  gameId?: string;
   voiceProviderType?: Party["voice_provider_type"];
   voiceRoomUrl?: string;
 }): Promise<Party> {
@@ -555,7 +516,7 @@ export async function createParty(params: {
     target_players: params.targetPlayers,
     target_duration_mins: params.targetDurationMins,
     status: "lobby",
-    current_game_id: null,
+    current_game_id: params.gameId ?? null,
     current_round: 1,
     network_room_code: null,
     ad_free_override: false,

@@ -1,76 +1,59 @@
 import type { Metadata, Viewport } from "next";
-import Link from "next/link";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Figtree, Gabarito } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/providers/AuthProvider";
 import { Navbar } from "@/components/layout/Navbar";
+import { Footer } from "@/components/layout/Footer";
 import { PassReturnNotice } from "@/components/account/PassReturnNotice";
 import { GoogleAdsScript } from "@/components/ads/GoogleAdsScript";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
+const figtree = Figtree({ variable: "--font-figtree", subsets: ["latin"] });
+const gabarito = Gabarito({ variable: "--font-gabarito", subsets: ["latin"] });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+const title = "TailoredPlay: party games for teams and friends, in the browser";
+const description =
+  "Host a party, share one link and play together in seconds. No downloads, and guests need no account.";
 
 export const metadata: Metadata = {
-  title: "TailoredPlay — Instant Browser Party Games for Teams",
-  description:
-    "Host a private party room in seconds and play browser-based multiplayer team-building games together. No downloads or accounts required.",
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"
+  ),
+  title: { default: title, template: "%s | TailoredPlay" },
+  description,
   openGraph: {
-    title: "TailoredPlay — Instant Browser Party Games for Teams",
-    description:
-      "Join a live party room in your browser and play multiplayer team-building games together.",
+    title,
+    description,
     type: "website",
     siteName: "TailoredPlay",
+    images: ["/art/share.jpg"],
   },
-  twitter: {
-    card: "summary_large_image",
-    title: "TailoredPlay — Instant Browser Party Games for Teams",
-    description:
-      "Join a live party room in your browser and play multiplayer team-building games together.",
-  },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  themeColor: "#ffc629",
 };
 
 export default function RootLayout({
   children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+}: Readonly<{ children: React.ReactNode }>) {
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} dark h-full antialiased`}
+      className={`${figtree.variable} ${gabarito.variable} h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col bg-slate-950 text-slate-100 selection:bg-indigo-500 selection:text-white">
+      <body className="flex min-h-full flex-col">
         <AuthProvider>
           <GoogleAdsScript />
           <Navbar />
           <PassReturnNotice />
-          <main className="flex-1">{children}</main>
-          <footer className="border-t border-slate-900 bg-slate-950/90 py-5">
-            <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 text-xs text-slate-400 sm:px-6">
-              <span>© {new Date().getFullYear()} TailoredPlay</span>
-              <div className="flex items-center gap-4">
-                <Link href="/privacy" className="hover:text-slate-300">
-                  Privacy Policy
-                </Link>
-                <Link href="/terms" className="hover:text-slate-300">
-                  Terms of Service
-                </Link>
-              </div>
-            </div>
-          </footer>
+          <main id="main" className="flex-1">
+            {children}
+          </main>
+          <Footer />
         </AuthProvider>
       </body>
     </html>

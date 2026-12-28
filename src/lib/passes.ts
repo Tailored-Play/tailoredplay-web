@@ -1,8 +1,13 @@
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import type { Translate } from "@/lib/i18n";
 import {
+  AdminOrder,
+  CancellationRequest,
+  PassOrder,
   PassQuote,
   Person,
   PlanType,
+  Profile,
   PromoCode,
 } from "@/types/database";
 
@@ -12,16 +17,35 @@ export const PLAN_TITLES: Record<PlanType, string> = {
   lifetime: "Lifetime Host Pass",
 };
 
-export const CODE_ERRORS: Record<
-  NonNullable<PassQuote["code_error"]>,
-  string
-> = {
-  not_found: "We don't know this code. Check the spelling.",
-  expired: "This code has expired.",
-  other_pass: "This code is for a different pass.",
-  already_used: "You already used this code.",
-  used_up: "This code has been used up.",
-};
+export const planTitle = (plan: PlanType, t: Translate) =>
+  ({
+    party_pass_24h: t("24-Hour Party Pass", "Pase de Fiesta de 24 horas"),
+    pro_monthly: t("30-Day Host Pass", "Pase de Anfitrión de 30 días"),
+    lifetime: t("Lifetime Host Pass", "Pase de Anfitrión de por vida"),
+  })[plan];
+
+export const codeErrorText = (
+  error: NonNullable<PassQuote["code_error"]>,
+  t: Translate
+) =>
+  ({
+    not_found: t(
+      "We don't know this code. Check the spelling.",
+      "No conocemos este código. Revisá cómo está escrito."
+    ),
+    expired: t("This code has expired.", "Este código venció."),
+    other_pass: t(
+      "This code is for a different pass.",
+      "Este código es para otro pase."
+    ),
+    already_used: t("You already used this code.", "Ya usaste este código."),
+    used_up: t("This code has been used up.", "Este código ya se agotó."),
+  })[error];
+
+export const hasActivePass = (profile: Profile | null) =>
+  Boolean(
+    profile?.ad_free_until && new Date(profile.ad_free_until) > new Date()
+  );
 
 function client() {
   const supabase = getSupabaseBrowserClient();
@@ -41,6 +65,49 @@ export const quotePass = (plan: PlanType, code: string) =>
   run<PassQuote>(
     client().rpc("quote_pass", { p_plan: plan, p_code: code || null })
   );
+
+/** Finished purchases, newest first. Free codes count as purchases too. */
+export async function listMyOrders(userId: string): Promise<PassOrder[]> {
+  const orders = await run<PassOrder[]>(
+    client()
+      .from("pass_orders")
+      .select("*")
+      .eq("user_id", userId)
+      .neq("status", "pending")
+  );
+  return orders.sort((a, b) => b.created_at.localeCompare(a.created_at));
+}
+
+export const startPass = (orderId: string) =>
+  run<PassOrder>(client().rpc("start_pass", { p_order: orderId }));
+
+/** Returns the code of the refund request. */
+export const withdrawPass = (orderId: string) =>
+  run<string>(client().rpc("withdraw_pass", { p_order: orderId }));
+
+/** Returns the code of the request. Works without an account. */
+export const submitCancellation = (
+  kind: CancellationRequest["kind"],
+  email: string,
+  message: string
+) =>
+  run<string>(
+    client().rpc("submit_cancellation", {
+      p_kind: kind,
+      p_email: email,
+      p_message: message,
+    })
+  );
+
+const RETURN_DAYS = 14;
+
+/** Only a paid pass that nobody started can go back. The database checks it again. */
+export const canReturn = (order: PassOrder) =>
+  order.status === "paid" &&
+  !order.started_at &&
+  Number(order.amount_ars) > 0 &&
+  Date.now() - new Date(order.paid_at ?? order.created_at).getTime() <
+    RETURN_DAYS * 24 * 60 * 60 * 1000;
 
 // ---------------------------------------------------------------------------
 // Admin
@@ -88,6 +155,29 @@ export const createPromoCode = (
 export const setPromoCodeActive = (id: string, isActive: boolean) =>
   run<void>(
     client().from("promo_codes").update({ is_active: isActive }).eq("id", id)
+  );
+
+export const listAllOrders = () =>
+  run<AdminOrder[]>(client().rpc("admin_list_orders"));
+
+export async function listCancellations(): Promise<CancellationRequest[]> {
+  const requests = await run<CancellationRequest[]>(
+    client().from("cancellation_requests").select("*")
+  );
+  return requests.sort((a, b) => b.created_at.localeCompare(a.created_at));
+}
+
+export const answerCancellation = (
+  id: string,
+  status: "done" | "refused",
+  answer: string
+) =>
+  run<void>(
+    client().rpc("admin_answer_request", {
+      p_id: id,
+      p_status: status,
+      p_answer: answer,
+    })
   );
 
 /** A random code without letters and digits that look alike. */

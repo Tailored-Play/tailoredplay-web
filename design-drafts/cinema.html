@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TailoredPlay: multiplayer games for your group</title>
+<meta name="description" content="Host a party, share one link or a 6-character code, and play together in the browser.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+<style>
+/* The chosen game sets these three colours. They are registered so they can fade. */
+@property --ground { syntax: "<color>"; inherits: true; initial-value: #04142e; }
+@property --raised { syntax: "<color>"; inherits: true; initial-value: #0b2650; }
+@property --accent { syntax: "<color>"; inherits: true; initial-value: #6bd5ff; }
+
+* { box-sizing: border-box; margin: 0; }
+html { scroll-behavior: smooth; background: #04142e; }
+body {
+  --ground: #04142e; --raised: #0b2650; --accent: #6bd5ff;
+  --text: #f4f6fa; --soft: #c5cfdf;
+  --pad: clamp(20px, 5vw, 72px);
+  background: var(--ground); color: var(--text);
+  font: 400 18px/1.5 Archivo, "Segoe UI", sans-serif;
+  transition: --ground .9s, --raised .9s, --accent .9s;
+}
+body[data-game="housemates"] { --ground: #21131a; --raised: #3d232a; --accent: #ffab8f; }
+body[data-game="sands"] { --ground: #080b17; --raised: #1b2036; --accent: #ecc870; }
+
+a { color: inherit; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; }
+img { display: block; max-width: 100%; }
+h1, h2, h3 { font-weight: 700; line-height: 1.08; text-wrap: balance; }
+p { text-wrap: pretty; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+[hidden] { display: none !important; }
+.skip { position: absolute; left: 12px; top: -80px; z-index: 30; padding: 12px 18px; background: #fff; color: #000; }
+.skip:focus { top: 12px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* Header */
+.top {
+  position: absolute; inset: 0 0 auto; z-index: 10;
+  display: flex; align-items: center; gap: 28px;
+  padding: 16px var(--pad);
+}
+.logo { font-size: 23px; font-weight: 800; font-stretch: 112%; text-decoration: none; letter-spacing: -.02em; min-height: 44px; display: flex; align-items: center; }
+.menu { display: flex; align-items: center; gap: 28px; flex: 1; }
+.menu > a { text-decoration: none; min-height: 44px; display: flex; align-items: center; font-weight: 500; }
+.menu > a:hover { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 2px; }
+.lang { margin-left: auto; display: flex; }
+.lang button { min-width: 44px; min-height: 44px; font-weight: 600; color: var(--soft); }
+.lang button[aria-pressed="true"] { color: var(--text); text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 3px; text-underline-offset: 7px; }
+.guest { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; background: rgb(0 0 0 / .5); border-radius: 6px; }
+.guest svg { width: 20px; flex: none; }
+.guest input { width: 92px; height: 44px; background: none; border: 0; outline: 0; font-weight: 600; }
+.guest:focus-within { outline: 3px solid var(--accent); }
+.menu-btn { display: none; }
+
+/* First screen */
+.stage { position: relative; min-height: 100svh; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; isolation: isolate; }
+.scenes { position: absolute; inset: 0; z-index: -1; }
+.scene { position: absolute; inset: 0; opacity: 0; transform: scale(1.06); transition: opacity .9s, transform 1.6s cubic-bezier(.2,.7,.2,1); }
+.scene.on { opacity: 1; transform: none; }
+.scene > img, .scene > svg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.scene-abyssal > img { object-position: 0 0; top: -6px; height: calc(100% + 6px); }
+.scene-sands { background: radial-gradient(circle at 72% 42%, #34406a 0, #151b33 38%, #080b17 72%); }
+.scene-sands > svg { left: auto; right: -5vw; top: 50%; width: max(66vw, 112vh); height: auto; translate: 0 -54%; }
+.scenes::after {
+  content: ""; position: absolute; inset: 0;
+  background:
+    linear-gradient(0deg, var(--ground) 2%, transparent 40%),
+    linear-gradient(90deg, color-mix(in srgb, var(--ground) 94%, transparent) 8%, color-mix(in srgb, var(--ground) 72%, transparent) 34%, transparent 62%),
+    linear-gradient(180deg, color-mix(in srgb, var(--ground) 80%, transparent), transparent 130px);
+}
+.bubble { position: absolute; bottom: 18%; border-radius: 50%; border: 2px solid rgb(255 255 255 / .75); animation: rise linear infinite; }
+@keyframes rise { from { transform: none; opacity: 0; } 15% { opacity: .8; } to { transform: translate(18px, -60vh); opacity: 0; } }
+.turn { transform-origin: 500px 500px; animation: turn 260s linear infinite; }
+.turn.back { animation-duration: 180s; animation-direction: reverse; }
+@keyframes turn { to { transform: rotate(360deg); } }
+
+.pitch { padding: 100px var(--pad) 0; }
+.pitch h1 { font-size: clamp(18px, 1.5vw, 22px); font-weight: 600; line-height: 1.35; max-width: 30em; margin-bottom: 26px; }
+.titles { display: grid; align-items: end; }
+.title { grid-area: 1 / 1; visibility: hidden; opacity: 0; transform: translateY(14px); transition: opacity .25s, transform .25s, visibility 0s .25s; }
+.title.on { visibility: visible; opacity: 1; transform: none; transition: opacity .6s .25s, transform .7s .25s cubic-bezier(.2,.7,.2,1), visibility 0s .25s; }
+.title h2 { font-size: clamp(50px, 7.6vw, 116px); line-height: .92; letter-spacing: -.025em; white-space: nowrap; }
+.title-abyssal h2 { font-stretch: 116%; font-weight: 850; font-size: clamp(38px, 6.1vw, 96px); }
+.title-housemates h2 { font-stretch: 100%; font-weight: 650; }
+.title-sands h2 { font-stretch: 66%; font-weight: 560; font-size: clamp(56px, 9vw, 136px); letter-spacing: -.01em; }
+.title p { max-width: 27em; margin-top: 20px; font-size: clamp(18px, 1.4vw, 21px); }
+.facts { display: flex; flex-wrap: wrap; gap: 6px 26px; padding: 0; list-style: none; margin-top: 14px; font-weight: 650; color: var(--accent); }
+
+.controls { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 14px 28px; margin: 28px 0 32px; }
+.primary { min-height: 58px; min-width: 210px; padding: 0 28px; background: var(--accent); color: #101318; font-weight: 750; font-size: 19px; border-radius: 6px; }
+.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 80%, white); }
+.primary:active:not(:disabled) { transform: translateY(2px); }
+.primary:disabled { background: var(--raised); color: var(--text); cursor: default; }
+.join { display: flex; flex-wrap: wrap; }
+.join input { width: 208px; height: 58px; padding: 0 18px; background: rgb(0 0 0 / .62); border: 2px solid #aab6c9; border-right: 0; border-radius: 6px 0 0 6px; font-weight: 650; font-size: 19px; }
+.join input:not(:placeholder-shown) { letter-spacing: .12em; }
+.join input::placeholder { color: #cdd6e4; opacity: 1; font-weight: 500; }
+.join input:focus-visible { outline-offset: 0; position: relative; z-index: 1; }
+.join button { height: 58px; padding: 0 24px; background: #f4f6fa; color: #101318; font-weight: 750; font-size: 19px; border-radius: 0 6px 6px 0; }
+.join button:hover { background: var(--accent); }
+.note { flex-basis: 100%; min-height: 24px; font-size: 16px; color: var(--soft); }
+
+/* Strip of games */
+.strip { display: flex; gap: 5px; padding: 0 var(--pad) 28px; }
+.frame { position: relative; flex: 1 1 0; min-width: 0; height: 122px; overflow: hidden; text-align: left; background: var(--raised); transition: flex-grow .7s cubic-bezier(.2,.7,.2,1); }
+.frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: brightness(.6) saturate(.8); transition: filter .4s; }
+.frame .label { position: absolute; inset: auto 0 0; padding: 34px 16px 12px; font-weight: 700; line-height: 1.25; background: linear-gradient(transparent, rgb(0 0 0 / .85)); }
+.frame small { display: block; font-size: 15px; font-weight: 500; }
+.frame:hover img { filter: brightness(.9); }
+.frame[aria-pressed="true"] { flex-grow: 1.9; box-shadow: 0 0 0 3px var(--accent); }
+.frame[aria-pressed="true"] img { filter: none; }
+.frame .lit { filter: brightness(1.1) contrast(1.1); }
+.frame[aria-pressed="true"] .lit { filter: brightness(1.7) contrast(1.1); }
+.frame:focus-visible { outline-color: #fff; outline-offset: 5px; border-radius: 0; }
+.frame.empty { display: flex; align-items: flex-end; padding: 12px 16px; font-weight: 500; line-height: 1.3; color: var(--soft); background: rgb(0 0 0 / .4); }
+
+/* Rest of the page */
+section.block { padding: clamp(72px, 9vw, 136px) var(--pad); }
+.block > h2, .split h2, .pass h2 { font-size: clamp(34px, 4.2vw, 62px); letter-spacing: -.02em; font-stretch: 108%; }
+.lead { max-width: 36em; margin-top: 18px; color: var(--soft); font-size: 20px; }
+
+.reel { display: grid; grid-template-columns: 1.7fr 1fr; gap: 24px 20px; margin-top: 48px; align-items: start; }
+.reel figure { display: flex; flex-direction: column; }
+.reel figure:first-child { grid-row: span 2; }
+.reel img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.reel figcaption { margin-top: 12px; font-weight: 600; }
+
+.programme { list-style: none; padding: 0; margin-top: 72px; }
+.programme li { display: grid; grid-template-columns: 220px 1.1fr 1.6fr auto; gap: 36px; align-items: center; padding: 22px 0; border-top: 1px solid color-mix(in srgb, var(--soft) 35%, transparent); }
+.programme .thumb { height: 116px; overflow: hidden; }
+.programme .thumb img { width: 100%; height: 100%; object-fit: cover; }
+.programme h3 { font-size: 28px; }
+.programme .meta { color: var(--soft); font-size: 17px; margin-top: 6px; }
+.second { min-height: 48px; padding: 0 22px; border: 2px solid var(--accent); border-radius: 6px; font-weight: 700; white-space: nowrap; }
+.second:hover { background: var(--accent); color: #101318; }
+
+.how { background: var(--raised); }
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; padding: 0; margin-top: 52px; list-style: none; }
+.shot { height: 250px; margin-bottom: 24px; background: var(--ground); overflow: hidden; position: relative; }
+.shot img { width: 100%; height: 100%; object-fit: cover; }
+.shot-pick { display: grid; grid-template-columns: 1fr 2fr 1fr; gap: 5px; }
+.shot-pick img:nth-child(2) { outline: 4px solid var(--accent); outline-offset: -4px; }
+.shot-pick img:not(:nth-child(2)) { filter: brightness(.7); }
+.shot-send { display: grid; place-content: center; gap: 14px; padding: 20px; }
+.msg { padding: 14px 18px; background: #f4f6fa; color: #101318; border-radius: 14px 14px 14px 2px; font-weight: 550; line-height: 1.35; }
+.msg.me { background: var(--accent); border-radius: 14px 14px 2px 14px; justify-self: end; }
+.steps h3 { font-size: 26px; margin-bottom: 8px; }
+.steps p { color: var(--soft); }
+.device { margin-top: 44px; font-weight: 600; }
+
+.split { display: grid; grid-template-columns: 1fr 1fr; }
+.split > div { position: relative; min-height: 620px; display: flex; flex-direction: column; justify-content: flex-end; padding: 56px var(--pad); overflow: hidden; isolation: isolate; }
+.split .bg { position: absolute; inset: 0; z-index: -1; }
+.split .bg > * { width: 100%; height: 100%; object-fit: cover; position: absolute; inset: 0; }
+.split .bg::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 5%, rgb(5 8 20 / .94) 66%); }
+.split p { margin-top: 16px; max-width: 28em; font-size: 20px; }
+
+.pass { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: end; padding: clamp(72px, 8vw, 120px) var(--pad); }
+.pass p { font-size: 22px; max-width: 26em; }
+
+footer { padding: 48px var(--pad) 40px; background: rgb(0 0 0 / .45); display: flex; flex-wrap: wrap; gap: 24px 64px; align-items: flex-start; }
+footer nav { display: flex; flex-wrap: wrap; gap: 0 28px; flex: 1 1 520px; }
+footer nav a { min-height: 44px; display: inline-flex; align-items: center; text-underline-offset: 5px; text-decoration-color: color-mix(in srgb, var(--soft) 50%, transparent); }
+footer nav a:hover { text-decoration-color: var(--accent); }
+.legal { display: flex; flex-wrap: wrap; gap: 12px; flex-basis: 100%; }
+.legal button { min-height: 44px; padding: 0 18px; border: 1px solid #9aa7bb; border-radius: 6px; font-size: 16px; }
+.legal button:hover { border-color: var(--accent); }
+
+/* Host panel */
+dialog { width: min(480px, calc(100vw - 32px)); margin: auto; padding: 30px; border: 0; border-radius: 10px; background: var(--raised); color: var(--text); }
+dialog::backdrop { background: rgb(0 0 0 / .7); }
+dialog h2 { font-size: 30px; }
+.code { margin: 22px 0 8px; padding: 18px; background: var(--ground); font-size: 46px; font-weight: 750; letter-spacing: .14em; text-align: center; color: var(--accent); line-height: 1.1; }
+dialog p { color: var(--soft); font-size: 17px; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+.row .primary { min-width: 0; min-height: 50px; flex: 1; }
+.row .second { min-height: 50px; }
+
+@media (max-width: 860px) {
+  .top { padding-block: 10px; justify-content: space-between; }
+  .menu-btn { display: block; min-height: 44px; padding: 0 16px; background: rgb(0 0 0 / .55); border-radius: 6px; font-weight: 600; }
+  .menu { display: none; position: absolute; top: 64px; left: var(--pad); right: var(--pad); flex-wrap: wrap; gap: 4px 12px; padding: 16px 20px; background: var(--raised); border-radius: 10px; box-shadow: 0 20px 50px rgb(0 0 0 / .5); }
+  .menu.open { display: flex; }
+  .menu > a { flex-basis: 100%; }
+  .lang { margin-left: -10px; }
+  .guest { margin-left: auto; }
+
+  .scenes { bottom: 38%; overflow: hidden; }
+  .scene-abyssal > img { object-position: 48% 0; }
+  .scene-sands > svg { width: 150vw; right: -25vw; }
+  .scenes::after { background: linear-gradient(0deg, var(--ground) 1%, color-mix(in srgb, var(--ground) 88%, transparent) 34%, transparent 72%), linear-gradient(180deg, color-mix(in srgb, var(--ground) 85%, transparent), transparent 90px); }
+  .pitch { padding-top: min(250px, 30svh); }
+  .pitch h1 { margin-bottom: 14px; }
+  .title-abyssal h2 { font-stretch: 100%; font-size: min(12vw, 76px); }
+  .title p { margin-top: 12px; font-size: 17px; line-height: 1.4; }
+  .facts { margin-top: 8px; font-size: 17px; }
+  .controls { margin: 18px 0 10px; gap: 10px; }
+  .primary, .join { width: 100%; }
+  .primary, .join input, .join button { min-height: 52px; height: 52px; }
+  .join input { flex: 1; width: 0; min-width: 0; }
+  .note { font-size: 15px; margin-top: 4px; }
+  .strip { overflow-x: auto; padding-block: 6px 22px; scrollbar-width: none; }
+  .frame, .frame[aria-pressed="true"] { flex: 0 0 142px; height: 92px; }
+  .frame .label { padding: 24px 10px 8px; font-size: 16px; }
+  .frame small { font-size: 14px; }
+
+  .reel, .steps, .split, .pass { grid-template-columns: 1fr; }
+  .programme li { grid-template-columns: 104px 1fr; gap: 8px 18px; }
+  .programme .thumb { height: 104px; }
+  .programme h3 { font-size: 23px; }
+  .programme .desc, .programme .second { grid-column: 1 / -1; }
+  .shot { height: 210px; }
+  .split > div { min-height: 480px; padding-block: 36px; }
+  .pass { gap: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .bubble { display: none; }
+}
+</style>
+</head>
+<body data-game="abyssal">
+<a class="skip" href="#games">Skip to games</a>
+
+<header class="top">
+  <a class="logo" href="#top">TailoredPlay</a>
+  <button class="menu-btn" aria-expanded="false" aria-controls="menu">Menu</button>
+  <nav class="menu" id="menu" aria-label="Main">
+    <a href="#games">Games</a>
+    <a href="#how">How it works</a>
+    <a href="#passes">Passes</a>
+    <div class="lang" role="group" aria-label="Language">
+      <button aria-pressed="true" aria-label="English">EN</button>
+      <button aria-pressed="false" aria-label="Español" lang="es">ES</button>
+    </div>
+    <label class="guest">
+      <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="10" cy="6" r="4"/><path d="M2 19a8 8 0 0 1 16 0z"/></svg>
+      <span class="sr">Your name in the party</span>
+      <input value="Guest" maxlength="16" autocomplete="off">
+    </label>
+  </nav>
+</header>
+
+<main id="top">
+  <div class="stage">
+    <div class="scenes" aria-hidden="true">
+      <div class="scene scene-abyssal on" data-for="abyssal"><img src="art/abyssal-relics-cover.webp" alt=""></div>
+      <div class="scene scene-housemates" data-for="housemates" data-room></div>
+      <div class="scene scene-sands" data-for="sands" data-astrolabe></div>
+    </div>
+
+    <div class="pitch">
+      <h1>Multiplayer games your group plays together in the browser. No download, and guests need no account.</h1>
+      <div class="titles" aria-live="polite">
+        <div class="title title-abyssal on" data-for="abyssal">
+          <h2>Abyssal Relics</h2>
+          <p>Dive together for relics on one shared air supply. Push your luck, then get back to the submarine.</p>
+          <ul class="facts"><li>1 to 8 players</li><li>About 10 minutes</li></ul>
+        </div>
+        <div class="title title-housemates" data-for="housemates">
+          <h2>Housemates</h2>
+          <p>Decorate one flat together while each of you hides your own wishes.</p>
+          <ul class="facts"><li>2 to 4 players</li><li>About 10 minutes</li></ul>
+        </div>
+        <div class="title title-sands" data-for="sands">
+          <h2>Sands of Time</h2>
+          <p>A cooperative card game on a brass astrolabe. Take turns to keep it balanced.</p>
+          <ul class="facts"><li>2 to 8 players</li><li>About 5 minutes</li></ul>
+        </div>
+      </div>
+      <div class="controls">
+        <button class="primary" id="host">Host this game</button>
+        <form class="join" novalidate>
+          <label class="sr" for="code">Party code, 6 characters</label>
+          <input id="code" placeholder="6-character code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="note">
+          <button>Join</button>
+          <p class="note" id="note" role="status"></p>
+        </form>
+      </div>
+    </div>
+
+    <div class="strip" role="group" aria-label="Choose a game">
+      <button class="frame" data-pick="abyssal" aria-pressed="true"><img src="art/abyssal-relics-cover.webp" alt=""><span class="label">Abyssal Relics<small>Ready to play</small></span></button>
+      <button class="frame" data-pick="housemates" aria-pressed="false"><img src="art/housemates-cover.webp" alt="" style="object-position:50% 38%"><span class="label">Housemates<small>Coming soon</small></span></button>
+      <button class="frame" data-pick="sands" aria-pressed="false"><img class="lit" src="art/sands-cover.webp" alt="" style="object-position:50% 18%"><span class="label">Sands of Time<small>Coming soon</small></span></button>
+      <div class="frame empty">More games are on the way</div>
+    </div>
+  </div>
+
+  <section class="block" id="games">
+    <h2>One air supply, up to eight divers</h2>
+    <p class="lead">Abyssal Relics is ready now. These pictures are from the game.</p>
+    <div class="reel">
+      <figure><img src="art/abyssal-relics-1.webp" alt="Four divers beside a yellow submarine, with a dotted path down to a relic"><figcaption>Pick a card to set how deep you go.</figcaption></figure>
+      <figure><img src="art/abyssal-relics-2.webp" alt="A diver choosing between Grab and Leave while the air is low"><figcaption>Air is low. Grab the relic or leave it?</figcaption></figure>
+      <figure><img src="art/abyssal-relics-3.webp" alt="A diver among glowing mushrooms and star relics in dark water"><figcaption>Every ledge down is further from the submarine.</figcaption></figure>
+    </div>
+
+    <ul class="programme" aria-label="All games">
+      <li><div class="thumb"><img src="art/abyssal-relics-cover.webp" alt=""></div>
+        <div><h3>Abyssal Relics</h3><p class="meta">1 to 8 players, about 10 minutes</p></div>
+        <p class="desc">Dive together, push your luck, get back to the submarine.</p>
+        <button class="second" data-show="abyssal">See it</button></li>
+      <li><div class="thumb"><img src="art/housemates-cover.webp" alt=""></div>
+        <div><h3>Housemates</h3><p class="meta">2 to 4 players, about 10 minutes</p></div>
+        <p class="desc">One flat to decorate, and wishes nobody else can see. Coming soon.</p>
+        <button class="second" data-show="housemates">See it</button></li>
+      <li><div class="thumb"><img src="art/sands-cover.webp" alt="" style="filter:brightness(1.6);object-position:50% 20%"></div>
+        <div><h3>Sands of Time</h3><p class="meta">2 to 8 players, about 5 minutes</p></div>
+        <p class="desc">Play cards in turns and keep the astrolabe balanced. Coming soon.</p>
+        <button class="second" data-show="sands">See it</button></li>
+    </ul>
+  </section>
+
+  <section class="block how" id="how">
+    <h2>How it works</h2>
+    <ol class="steps">
+      <li><div class="shot shot-pick" aria-hidden="true"><img src="art/housemates-cover.webp" alt=""><img src="art/abyssal-relics-cover.webp" alt=""><img src="art/sands-cover.webp" alt="" style="filter:brightness(1.4)"></div>
+        <h3>1. Pick a game</h3><p>One person hosts and chooses what to play.</p></li>
+      <li><div class="shot shot-send" aria-hidden="true"><span class="msg me">Game in five? Here is the link</span><span class="msg">Joining now</span></div>
+        <h3>2. Send the link</h3><p>Or read out the 6-character code. Guests need no account.</p></li>
+      <li><div class="shot" aria-hidden="true"><img src="art/abyssal-relics-1.webp" alt=""></div>
+        <h3>3. Play</h3><p>The game opens in the browser for everyone.</p></li>
+    </ol>
+    <p class="device">Best on a computer. On a phone, turn it sideways to play.</p>
+  </section>
+
+  <section class="split" aria-label="Who it is for">
+    <div><div class="bg" aria-hidden="true"><img src="art/abyssal-relics-3.webp" alt="" style="object-position:30% 50%;scale:1.25"></div>
+      <h2>For teams</h2><p>Drop one link in the work chat. Nobody installs anything, and a game fits in the last ten minutes of a meeting.</p></div>
+    <div><div class="bg" aria-hidden="true" data-room="660 30 700 700"></div>
+      <h2>For friends and family</h2><p>The same games and the same link. Send it to the group, or read the code out on a call.</p></div>
+  </section>
+
+  <section class="pass" id="passes">
+    <h2>Only the host ever needs a pass</h2>
+    <p>A pass removes ads for the whole party. Guests join with the link or the code, as always.</p>
+  </section>
+</main>
+
+<footer>
+  <a class="logo" href="#top">TailoredPlay</a>
+  <nav aria-label="Footer">
+    <a href="#games">Games</a><a href="#" data-draft>Help</a><a href="mailto:Tailoredlabs@gmail.com">Contact: Tailoredlabs@gmail.com</a><a href="#" data-draft>Privacy</a><a href="#" data-draft>Terms</a><a href="#" data-draft>Refunds</a>
+  </nav>
+  <div class="legal" lang="es"><button>Botón de arrepentimiento</button><button>Botón de baja de servicio</button></div>
+</footer>
+
+<dialog id="panel" aria-labelledby="panel-title">
+  <h2 id="panel-title">Your Abyssal Relics party</h2>
+  <div class="code">K7M4QD</div>
+  <p>Sample code. This draft does not open a real party.</p>
+  <div class="row"><button class="primary" id="copy">Copy code</button><button class="second" id="close">Close</button></div>
+</dialog>
+
+<script>
+/* Housemates: a room drawn as SVG, furnished with the game's own sprites. */
+function room(box) {
+  const s = (n, x, y, w, h, extra = '') => `<image href="art/hm-${n}.webp" x="${x}" y="${y}" width="${w}" height="${h}" ${extra}/>`;
+  const id = 'r' + Math.random().toString(36).slice(2, 7);
+  return `<svg viewBox="${box}" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="${id}"><stop offset="0" stop-color="#ffd892" stop-opacity=".95"/><stop offset=".35" stop-color="#ffab5c" stop-opacity=".42"/><stop offset="1" stop-color="#ff8a4a" stop-opacity="0"/></radialGradient>
+      <linearGradient id="${id}w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f2350"/><stop offset="1" stop-color="#47679e"/></linearGradient>
+    </defs>
+    <path d="M-400-400H2000V1300H-400z" fill="#d9c5a4"/>
+    <path d="M1080-400V300L-400 700V-400z" fill="#5b9cc4"/>
+    <path d="M1080-400V300L2000 926V-400z" fill="#d17c65"/>
+    <path d="M1080-400V300M-400 700L1080 300L2000 926" stroke="#5b3221" stroke-width="13" fill="none"/>
+    <g stroke="#bfa782" stroke-width="3">${[1,2,3,4,5,6].map(i => `<path d="M${1080 - i * 190} ${300 + i * 51}l1400 953"/>`).join('')}</g>
+    <path d="M650 112L900 44V232L650 300z" fill="url(#${id}w)" stroke="#8a5129" stroke-width="13" stroke-linejoin="round"/>
+    <path d="M775 78V266M650 206L900 138" stroke="#8a5129" stroke-width="8"/><circle cx="845" cy="96" r="15" fill="#fff3cf"/>
+    ${s('artwork-landscape', 1215, 120, 220, 152)}${s('clock-wall', 1478, 300, 100, 105)}
+    ${s('lamp-floor', 1060, 90, 112, 336)}
+    ${s('rug-rectangular', 760, 476, 560, 304)}
+    ${s('living-sofa', 585, 268, 450, 311)}
+    ${s('living-coffee-table', 880, 478, 330, 221)}
+    ${s('teapot', 985, 462, 92, 78, 'style="filter:drop-shadow(0 0 12px #49e0c0)"')}${s('books-stack', 1080, 448, 74, 82)}
+    ${s('plant-monstera', 1250, 330, 190, 233, 'style="filter:drop-shadow(0 0 14px #ffe06b)"')}
+    ${s('basket-storage', 1400, 540, 150, 144)}${s('kitchen-chair', 660, 590, 150, 228)}
+    <path d="M-400-400H2000V1300H-400z" fill="#1a1140" opacity=".5"/>
+    <g style="mix-blend-mode:screen"><circle cx="1115" cy="150" r="430" fill="url(#${id})"/><ellipse cx="1080" cy="560" rx="440" ry="220" fill="url(#${id})" opacity=".5"/></g>
+  </svg>`;
+}
+
+/* Sands of Time: the game's astrolabe, redrawn so it stays sharp at any size. */
+function astrolabe() {
+  const at = (r, deg) => { const a = (deg - 90) * Math.PI / 180; return [500 + r * Math.cos(a), 500 + r * Math.sin(a)].map(n => n.toFixed(1)).join(' '); };
+  const fan = (r, n, a, b) => Array.from({ length: n }, (_, i) => { const s = 360 / n, d = i * s;
+    return `<path d="M500 500L${at(r * .965, d)}L${at(r, d + s * .25)}L${at(r, d + s * .5)}z" fill="${a}"/><path d="M500 500L${at(r, d + s * .5)}L${at(r, d + s * .75)}L${at(r * .965, d + s)}z" fill="${b}"/>`; }).join('');
+  const ticks = Array.from({ length: 120 }, (_, i) => `<path d="M${at(i % 10 ? 474 : 464, i * 3)}L${at(484, i * 3)}"/>`).join('');
+  const rails = [[-72, '#a874dc', 300], [-36, '#3fd0ae', 330], [0, '#f07a74', 285], [36, '#35b5e8', 335], [72, '#f2c53d', 290], [128, '#e3a0a8', 250], [180, '#d8d2bd', 300], [232, '#a9c77a', 260]]
+    .map(([d, c, p]) => `<g transform="rotate(${d} 500 500)"><path d="M493 60V350M507 60V350" stroke="#e8c469" stroke-width="2"/><path d="M500 60V350" stroke="${c}" stroke-width="6"/><path d="M478 60H522M478 350H522" stroke="#e8c469" stroke-width="7"/><circle cx="500" cy="52" r="9" fill="#d94b45"/>
+      <g transform="translate(500 ${500 - p})"><path d="M0-78L13-26L0 0L-13-26z" fill="#f5f1e4"/><path d="M0-40L21 0L0 58L-21 0z" fill="${c}"/><path d="M0-40L21 0L0 58z" fill="#fff" opacity=".28"/><rect x="-11" y="-11" width="22" height="22" fill="${c}" stroke="#1c2846" stroke-width="5"/></g></g>`).join('');
+  const star = Array.from({ length: 16 }, (_, i) => at(i % 2 ? 24 : i % 4 ? 48 : 66, i * 22.5)).join('L');
+  return `<svg viewBox="0 0 1000 1000" xmlns="http://www.w3.org/2000/svg">
+    <circle cx="500" cy="500" r="492" fill="#10172d" stroke="#e2bd62" stroke-width="5"/>
+    <g stroke="#e2bd62" stroke-width="2">${ticks}</g>
+    <g fill="none" stroke="#b8974b" stroke-width="2"><circle cx="500" cy="500" r="455"/><circle cx="500" cy="500" r="418"/></g>
+    <g class="turn">${fan(368, 40, '#a08e52', '#6d6036')}</g>
+    <g fill="none" stroke="#e8cd86" stroke-width="2" opacity=".6"><circle cx="500" cy="500" r="318"/><circle cx="500" cy="500" r="262"/></g>
+    <g class="turn back">${fan(208, 32, '#dcc98d', '#ad9b62')}</g>
+    ${rails}
+    <circle cx="500" cy="500" r="82" fill="#cdb878" stroke="#f0d27f" stroke-width="5"/><path d="M${star}z" fill="#fffaf0"/>
+  </svg>`;
+}
+
+const phone = matchMedia('(max-width: 860px)');
+document.querySelectorAll('[data-room]').forEach(el => {
+  const draw = () => el.innerHTML = room(el.dataset.room || (phone.matches ? '720 30 600 640' : '0 0 1600 900'));
+  draw(); phone.addEventListener('change', draw);
+});
+document.querySelector('[data-astrolabe]').innerHTML = astrolabe();
+const sea = document.querySelector('.scene-abyssal');
+[[59, 12, 9, 0], [63, 7, 12, 3], [66, 16, 11, 6], [71, 9, 10, 2], [74, 12, 13, 8]].forEach(([x, size, time, wait]) =>
+  sea.insertAdjacentHTML('beforeend', `<i class="bubble" style="left:${x}%;width:${size}px;height:${size}px;animation-duration:${time}s;animation-delay:-${wait}s"></i>`));
+
+/* Choosing a game */
+const frames = [...document.querySelectorAll('[data-pick]')];
+const host = document.getElementById('host');
+function choose(game) {
+  document.body.dataset.game = game;
+  document.querySelectorAll('[data-for]').forEach(el => el.classList.toggle('on', el.dataset.for === game));
+  frames.forEach(f => f.setAttribute('aria-pressed', f.dataset.pick === game));
+  const ready = game === 'abyssal';
+  host.disabled = !ready;
+  host.textContent = ready ? 'Host this game' : 'Coming soon';
+}
+frames.forEach((f, i) => {
+  f.addEventListener('click', () => { choose(f.dataset.pick); });
+  f.addEventListener('keydown', e => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const next = frames[(i + step + frames.length) % frames.length];
+    next.focus(); choose(next.dataset.pick);
+  });
+});
+document.querySelectorAll('[data-show]').forEach(b => b.addEventListener('click', () => {
+  choose(b.dataset.show);
+  scrollTo({ top: 0 });
+  frames.find(f => f.dataset.pick === b.dataset.show).focus({ preventScroll: true });
+}));
+
+/* Host and join */
+const panel = document.getElementById('panel');
+host.addEventListener('click', () => panel.showModal());
+document.getElementById('close').addEventListener('click', () => panel.close());
+panel.addEventListener('click', e => { if (e.target === panel) panel.close(); });
+document.getElementById('copy').addEventListener('click', async e => {
+  try { await navigator.clipboard.writeText('K7M4QD'); e.target.textContent = 'Copied'; }
+  catch { e.target.textContent = 'Copy did not work'; }
+  setTimeout(() => e.target.textContent = 'Copy code', 1800);
+});
+const code = document.getElementById('code'), note = document.getElementById('note');
+code.addEventListener('input', () => { code.value = code.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); note.textContent = ''; });
+document.querySelector('.join').addEventListener('submit', e => {
+  e.preventDefault();
+  note.textContent = code.value.length < 6 ? 'A code has 6 characters.' : `This is a draft, so ${code.value} does not open a party.`;
+  if (code.value.length < 6) code.focus();
+});
+
+/* Header */
+const menu = document.getElementById('menu'), menuBtn = document.querySelector('.menu-btn');
+const setMenu = open => { menu.classList.toggle('open', open); menuBtn.setAttribute('aria-expanded', open); };
+menuBtn.addEventListener('click', () => setMenu(!menu.classList.contains('open')));
+menu.addEventListener('click', e => { if (e.target.closest('a')) setMenu(false); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && menu.classList.contains('open')) { setMenu(false); menuBtn.focus(); } });
+const langs = document.querySelectorAll('.lang button');
+langs.forEach(b => b.addEventListener('click', () => langs.forEach(x => x.setAttribute('aria-pressed', x === b))));
+document.querySelectorAll('[data-draft]').forEach(a => a.addEventListener('click', e => e.preventDefault()));
+</script>
+</body>
+</html>

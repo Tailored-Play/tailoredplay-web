@@ -2,7 +2,8 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Unity, useUnityContext } from "react-unity-webgl";
-import JSZip from "jszip";
+import { useLang } from "@/lib/i18n";
+import { readUnityZip } from "@/lib/unity-zip";
 import {
   Game,
   MonetizationSettings,
@@ -26,8 +27,6 @@ import {
   ChevronUp,
   Cpu,
   FileArchive,
-  Keyboard,
-  LogOut,
   Play,
   Radio,
   Maximize2,
@@ -124,81 +123,6 @@ function useHostAntiThrottle(enabled: boolean) {
   return enabled && isActive;
 }
 
-function classifyUnityZipEntry(entryName: string): {
-  targetFileName: string;
-  contentType: string;
-  contentEncoding?: string;
-} | null {
-  const lower = entryName.toLowerCase();
-  if (lower.endsWith(".loader.js")) {
-    return {
-      targetFileName: "Build.loader.js",
-      contentType: "application/javascript",
-    };
-  }
-  if (lower.endsWith(".framework.js.br")) {
-    return {
-      targetFileName: "Build.framework.js.br",
-      contentType: "application/javascript",
-      contentEncoding: "br",
-    };
-  }
-  if (lower.endsWith(".wasm.br")) {
-    return {
-      targetFileName: "Build.wasm.br",
-      contentType: "application/wasm",
-      contentEncoding: "br",
-    };
-  }
-  if (lower.endsWith(".data.br")) {
-    return {
-      targetFileName: "Build.data.br",
-      contentType: "application/octet-stream",
-      contentEncoding: "br",
-    };
-  }
-  if (lower.endsWith(".framework.js.gz")) {
-    return {
-      targetFileName: "Build.framework.js.gz",
-      contentType: "application/javascript",
-      contentEncoding: "gzip",
-    };
-  }
-  if (lower.endsWith(".wasm.gz")) {
-    return {
-      targetFileName: "Build.wasm.gz",
-      contentType: "application/wasm",
-      contentEncoding: "gzip",
-    };
-  }
-  if (lower.endsWith(".data.gz")) {
-    return {
-      targetFileName: "Build.data.gz",
-      contentType: "application/octet-stream",
-      contentEncoding: "gzip",
-    };
-  }
-  if (lower.endsWith(".framework.js")) {
-    return {
-      targetFileName: "Build.framework.js",
-      contentType: "application/javascript",
-    };
-  }
-  if (lower.endsWith(".wasm")) {
-    return {
-      targetFileName: "Build.wasm",
-      contentType: "application/wasm",
-    };
-  }
-  if (lower.endsWith(".data")) {
-    return {
-      targetFileName: "Build.data",
-      contentType: "application/octet-stream",
-    };
-  }
-  return null;
-}
-
 interface RealUnityBinaryMountProps {
   baseUrl: string;
   prefix: string;
@@ -218,6 +142,7 @@ function RealUnityBinaryMount({
   compressionType,
   onSendMessageReady,
 }: RealUnityBinaryMountProps) {
+  const { t } = useLang();
   const cleanBase = baseUrl.replace(/\/$/, "");
   const suffix =
     compressionType === "br" ? ".br" : compressionType === "gz" ? ".gz" : "";
@@ -247,29 +172,15 @@ function RealUnityBinaryMount({
 
   if (initialisationError) {
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center bg-slate-950 p-6 text-center">
-        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-rose-500/40 bg-rose-500/15 text-rose-400">
-          <AlertTriangle className="h-6 w-6" />
-        </div>
-        <h4 className="text-base font-bold text-white">
-          Unable to start game
-        </h4>
-        <p className="mt-1.5 max-w-md text-xs text-slate-400">
-          Your browser could not initialize WebGL for this game. Make sure
-          hardware acceleration is enabled or try refreshing the page.
-        </p>
-        <p className="mt-2 max-w-md rounded-lg bg-slate-900 px-3 py-1.5 font-mono text-[11px] text-rose-300">
-          {String(initialisationError)}
-        </p>
-        <button
-          type="button"
-          onClick={() => window.location.reload()}
-          className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-500"
-        >
-          <RefreshCw className="h-3.5 w-3.5" />
-          <span>Retry</span>
-        </button>
-      </div>
+      <GameMessage
+        title={t("The game could not start", "El juego no pudo iniciar")}
+        text={t(
+          "Update your browser, turn on hardware acceleration in its settings, or try another one.",
+          "Actualizá tu navegador, activá la aceleración por hardware en su configuración o probá con otro."
+        )}
+        detail={String(initialisationError)}
+        onRetry={() => window.location.reload()}
+      />
     );
   }
 
@@ -277,13 +188,20 @@ function RealUnityBinaryMount({
     <div className="relative h-full w-full bg-slate-950">
       {!isLoaded && (
         <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-slate-950 p-6 text-center">
-          <div className="mb-3 h-10 w-10 animate-spin rounded-full border-4 border-indigo-500 border-t-transparent" />
-          <p className="text-sm font-bold text-white">
-            Loading Game ({Math.round(loadingProgression * 100)}%)
+          <p className="font-display text-2xl font-extrabold text-white">
+            {t("Loading the game", "Cargando el juego")}
           </p>
-          <p className="mt-1 text-xs text-slate-400">
-            Preparing your session...
-          </p>
+          <div
+            role="progressbar"
+            aria-label={t("Loading the game", "Cargando el juego")}
+            aria-valuenow={Math.round(loadingProgression * 100)}
+            className="mt-4 h-4 w-64 max-w-full overflow-hidden rounded-full bg-white/20"
+          >
+            <div
+              className="h-full bg-sun"
+              style={{ width: `${Math.round(loadingProgression * 100)}%` }}
+            />
+          </div>
         </div>
       )}
       <Unity
@@ -291,6 +209,30 @@ function RealUnityBinaryMount({
         className="h-full w-full"
         style={{ width: "100%", height: "100%" }}
       />
+    </div>
+  );
+}
+
+function GameMessage({
+  title,
+  text,
+  detail,
+  onRetry,
+}: {
+  title: string;
+  text: string;
+  detail?: string;
+  onRetry: () => void;
+}) {
+  const { t } = useLang();
+  return (
+    <div className="flex h-full w-full flex-col items-center justify-center overflow-y-auto bg-slate-950 p-6 text-center text-white">
+      <h3 className="text-2xl">{title}</h3>
+      <p className="mt-2 max-w-md">{text}</p>
+      {detail && <p className="mt-2 max-w-md font-mono text-xs text-white/75">{detail}</p>}
+      <button type="button" onClick={onRetry} className="btn btn-sun mt-5">
+        {t("Try again", "Probar de nuevo")}
+      </button>
     </div>
   );
 }
@@ -333,6 +275,7 @@ export function UnityGameCanvas({
   onToggleRewardedAdFree,
   onUpdateAdCooldown,
 }: UnityGameCanvasProps) {
+  const { t } = useLang();
   const isHost = party.host_id === currentUser.id;
   const matchId = `${game.id}:${party.current_round}`;
   const antiThrottleActive = useHostAntiThrottle(isHost);
@@ -554,25 +497,7 @@ export function UnityGameCanvas({
     setHotZipStatus("Inspecting .zip archive in browser...");
 
     try {
-      const zip = await JSZip.loadAsync(file);
-      const entries = Object.values(zip.files).filter((f) => !f.dir);
-      const discovered: Array<{
-        targetFileName: string;
-        contentType: string;
-        blob: Blob;
-      }> = [];
-
-      for (const entry of entries) {
-        const classification = classifyUnityZipEntry(entry.name);
-        if (classification) {
-          const blob = await entry.async("blob");
-          discovered.push({
-            targetFileName: classification.targetFileName,
-            contentType: classification.contentType,
-            blob,
-          });
-        }
-      }
+      const discovered = await readUnityZip(file);
 
       if (discovered.length === 0) {
         setHotZipStatus("No Unity WebGL artifacts found in .zip (.loader.js, .wasm, etc.)");
@@ -905,15 +830,9 @@ export function UnityGameCanvas({
   return (
     <div className="flex flex-col gap-3">
       {/* Top Status & Safeguards Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-800 bg-slate-900/90 px-4 py-2.5 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-3">
-          <span className="font-bold text-white">{game.title}</span>
-          <span className="rounded-md border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase text-indigo-300">
-            {game.sync_type === "multiplayer_ngo"
-              ? "Live Multiplayer"
-              : "Synced Party"}
-          </span>
-
+          <h2 className="text-2xl">{game.title}</h2>
           {IS_DEV && (
             <span
               className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold ${
@@ -931,18 +850,11 @@ export function UnityGameCanvas({
             </span>
           )}
 
-          <span
-            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold ${
-              keyboardCaptured
-                ? "bg-emerald-500/15 text-emerald-300"
-                : "bg-amber-500/20 text-amber-300"
-            }`}
-          >
-            <Keyboard className="h-3 w-3" />
-            <span>
-              Controls: {keyboardCaptured ? "In-Game" : "Paused for Chat"}
+          {!keyboardCaptured && (
+            <span className="text-sm font-semibold">
+              {t("The game's keys are off while you type", "Las teclas del juego se apagan mientras escribís")}
             </span>
-          </span>
+          )}
 
           {IS_DEV && isHost && (
             <span
@@ -973,20 +885,18 @@ export function UnityGameCanvas({
               <button
                 type="button"
                 disabled={isUnloading}
-                onClick={() => handleSafeExitOrEnd("end_game")}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-500 disabled:opacity-50"
+                onClick={() => handleSafeExitOrEnd("lobby")}
+                className="btn btn-small"
               >
-                <Trophy className="h-3.5 w-3.5" />
-                <span>Show Podium</span>
+                {t("Change game", "Cambiar de juego")}
               </button>
               <button
                 type="button"
                 disabled={isUnloading}
-                onClick={() => handleSafeExitOrEnd("lobby")}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:text-white disabled:opacity-50"
+                onClick={() => handleSafeExitOrEnd("end_game")}
+                className="btn btn-sun btn-small"
               >
-                <LogOut className="h-3.5 w-3.5" />
-                <span>{isUnloading ? "Unloading..." : "Switch Game"}</span>
+                {t("Finish and see standings", "Terminar y ver posiciones")}
               </button>
             </>
           )}
@@ -996,7 +906,7 @@ export function UnityGameCanvas({
       {/* Main 16:9 Unity WebGL Canvas Container + Ad Overlay */}
       {/* On a phone held sideways the game takes the whole screen (landscape is the only phone layout). */}
       <div
-        className={`relative aspect-video w-full overflow-hidden rounded-3xl border border-slate-800 bg-slate-950 shadow-2xl ${
+        className={`relative aspect-video w-full overflow-hidden rounded-3xl bg-slate-950 ${
           isPhoneFullView
             ? "phone-landscape:fixed phone-landscape:inset-0 phone-landscape:z-[45] phone-landscape:aspect-auto phone-landscape:overscroll-none phone-landscape:rounded-none phone-landscape:border-0 phone-landscape:pb-[var(--tp-safe-bottom)] phone-landscape:pl-[var(--tp-safe-left)] phone-landscape:pr-[var(--tp-safe-right)] phone-landscape:pt-[var(--tp-safe-top)]"
             : ""
@@ -1005,7 +915,7 @@ export function UnityGameCanvas({
         <button
           type="button"
           onClick={() => setIsPhoneFullView((v) => !v)}
-          aria-label={isPhoneFullView ? "Show party page" : "Fill screen with game"}
+          aria-label={isPhoneFullView ? t("Show party page", "Mostrar la fiesta") : t("Fill screen with game", "Juego en pantalla completa")}
           className="absolute left-[var(--tp-safe-left)] top-1/2 z-20 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-r-xl bg-slate-950/60 text-white phone-landscape:flex"
         >
           {isPhoneFullView ? (
@@ -1018,14 +928,14 @@ export function UnityGameCanvas({
           <div className="absolute inset-0 z-20 hidden flex-col items-center justify-center gap-2 bg-slate-950 p-4 text-center phone-portrait:flex">
             <RotateCw className="h-7 w-7 text-indigo-300" />
             <p className="text-sm font-bold text-white">
-              Turn your phone sideways to play
+              {t("Turn your phone sideways to play", "Girá el celular para jugar")}
             </p>
             <button
               type="button"
               onClick={() => setRotatePromptDismissed(true)}
               className="min-h-11 px-4 text-xs font-semibold text-slate-300 underline"
             >
-              Play upright anyway
+              {t("Play upright anyway", "Jugar así igual")}
             </button>
           </div>
         )}
@@ -1049,30 +959,20 @@ export function UnityGameCanvas({
             onSendMessageReady={handleSendMessageReady}
           />
         ) : hasRealBinary === null ? (
-          <div className="flex h-full w-full flex-col items-center justify-center bg-slate-950 p-6 text-center">
-            <div className="mb-3 h-10 w-10 animate-spin rounded-full border-4 border-indigo-500 border-t-transparent" />
-            <p className="text-sm font-bold text-white">Preparing {game.title}...</p>
+          <div className="flex h-full w-full items-center justify-center bg-slate-950 p-6 text-center">
+            <p className="font-display text-2xl font-extrabold text-white">
+              {t("Getting the game ready", "Preparando el juego")}
+            </p>
           </div>
         ) : !IS_DEV ? (
-          <div className="flex h-full w-full flex-col items-center justify-center bg-slate-950 p-6 text-center">
-            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-500/40 bg-amber-500/15 text-amber-400">
-              <AlertTriangle className="h-6 w-6" />
-            </div>
-            <h4 className="text-base font-bold text-white">
-              {game.title} is temporarily unavailable
-            </h4>
-            <p className="mt-1.5 max-w-md text-xs text-slate-400">
-              We couldn&apos;t reach the game files right now. Please try again in a moment or pick another game from the lobby.
-            </p>
-            <button
-              type="button"
-              onClick={probeBinary}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-500"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              <span>Try Again</span>
-            </button>
-          </div>
+          <GameMessage
+            title={t(`${game.title} is resting`, `${game.title} está descansando`)}
+            text={t(
+              "We could not reach the game right now. Try again in a moment or choose another one.",
+              "No pudimos llegar al juego. Probá en un momento o elijan otro."
+            )}
+            onRetry={probeBinary}
+          />
         ) : (
           /* High-End Interactive Standby & Warning Screen when no compiled WebGL binary is present */
           <div className="relative flex h-full w-full flex-col justify-between bg-gradient-to-br from-slate-950 via-slate-900 to-amber-950/20 p-6 overflow-y-auto">

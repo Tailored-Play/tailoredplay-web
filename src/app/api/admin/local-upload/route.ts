@@ -3,6 +3,7 @@ import { mkdir, writeFile } from "fs/promises";
 import path from "path";
 import {
   isAllowedBuildFileName,
+  isAllowedImageName,
   isValidGameSlug,
   requireAdminUser,
 } from "@/lib/supabase/auth-guards";
@@ -48,9 +49,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!isAllowedBuildFileName(fileName)) {
+    if (!isAllowedBuildFileName(fileName) && !isAllowedImageName(fileName)) {
       return NextResponse.json(
-        { error: "Disallowed build file name" },
+        { error: "Disallowed file name" },
         { status: 400 }
       );
     }

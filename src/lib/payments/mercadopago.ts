@@ -129,3 +129,23 @@ export async function fetchOrder(
   if (!response.ok) throw new Error(`Mercado Pago answered ${response.status}`);
   return (await response.json()) as MercadoPagoOrder;
 }
+
+/** Returns the whole amount. The key makes a second press harmless. */
+export async function refundOrder(
+  accessToken: string,
+  id: string,
+  idempotencyKey: string
+): Promise<void> {
+  const response = await fetch(`${API}/${encodeURIComponent(id)}/refund`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "X-Idempotency-Key": idempotencyKey,
+    },
+  });
+  if (response.ok) return;
+  // It may have been refunded already, from the Mercado Pago account
+  const order = await fetchOrder(accessToken, id);
+  if (order?.status === "refunded") return;
+  throw new Error(`Mercado Pago refused the refund (${response.status})`);
+}

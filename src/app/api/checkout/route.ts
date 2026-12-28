@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createCheckout } from "@/lib/payments/mercadopago";
 import { PLAN_TITLES } from "@/lib/passes";
+import { isSellerKnown } from "@/lib/site";
 import {
   getSupabaseServerClient,
   getSupabaseServiceAdminClient,
@@ -43,11 +44,13 @@ export async function POST(req: NextRequest) {
     if (process.env.PAYMENTS_ENABLED !== "true") {
       return fail("Passes are not on sale yet", 404);
     }
-    // Without the webhook secret a payment could never be confirmed
+    // A payment needs the webhook secret to be confirmed, and the law asks for
+    // the seller's details on the site
     if (
       !accessToken ||
       !appUrl ||
       !service ||
+      !isSellerKnown ||
       !process.env.MERCADOPAGO_WEBHOOK_SECRET
     ) {
       console.error("[/api/checkout] Payments are on but not fully set up");
@@ -68,7 +71,7 @@ export async function POST(req: NextRequest) {
   try {
     const path = /^[A-Za-z0-9]{4,12}$/.test(inviteCode)
       ? `/party/${inviteCode}`
-      : "/";
+      : "/account";
     const checkout = await createCheckout({
       accessToken,
       orderId: order.id,

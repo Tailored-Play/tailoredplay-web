@@ -1,0 +1,96 @@
+"use client";
+
+import Link from "next/link";
+import { Clock, Users } from "lucide-react";
+import { gameText, playerRange } from "@/lib/games";
+import { useLang } from "@/lib/i18n";
+import { Game } from "@/types/database";
+
+export function GameFacts({ game }: { game: Game }) {
+  const { t } = useLang();
+  return (
+    <p className="flex flex-wrap gap-x-4 gap-y-1 text-[0.9375rem] font-semibold">
+      <span className="inline-flex items-center gap-1.5">
+        <Users className="h-4 w-4" aria-hidden="true" />
+        {playerRange(game)} {t("players", "jugadores")}
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <Clock className="h-4 w-4" aria-hidden="true" />
+        {game.ideal_duration_mins} min
+      </span>
+    </p>
+  );
+}
+
+export function GamePicture({
+  src,
+  accent,
+  alt = "",
+  className = "",
+}: {
+  src: string;
+  accent: string;
+  alt?: string;
+  className?: string;
+}) {
+  return src ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt={alt} className={`object-cover ${className}`} />
+  ) : (
+    <div className={className} style={{ background: accent }} />
+  );
+}
+
+/** One game across the whole page, for a short catalog. */
+export function GameFeature({ game }: { game: Game }) {
+  const { lang, t } = useLang();
+  const text = gameText(game, lang);
+  return (
+    <article className="mt-6 grid overflow-hidden rounded-3xl bg-white lg:grid-cols-[1.5fr_1fr]">
+      <GamePicture
+        src={game.thumbnail_url}
+        accent={game.accent_color}
+        className="aspect-[16/9] h-full w-full lg:aspect-auto lg:min-h-96"
+      />
+      <div className="flex flex-col justify-center gap-4 p-7 sm:p-10">
+        <h3 className="text-4xl">{game.title}</h3>
+        <p className="text-lg leading-relaxed text-ink-soft">{text.description}</p>
+        <GameFacts game={game} />
+        <Link href={`/games/${game.slug}`} className="btn btn-sun mt-2 self-start">
+          {t("See how it plays", "Mirá cómo se juega")}
+        </Link>
+      </div>
+    </article>
+  );
+}
+
+/** The whole card opens the game's page. */
+export function GameCard({ game }: { game: Game }) {
+  const { lang, t } = useLang();
+  const text = gameText(game, lang);
+  return (
+    <article className="group relative flex flex-col overflow-hidden rounded-3xl bg-white transition-transform duration-150 hover:-translate-y-1">
+      <GamePicture
+        src={game.thumbnail_url}
+        accent={game.accent_color}
+        className="aspect-[16/9] w-full"
+      />
+      <div className="h-2" style={{ background: game.accent_color }} />
+      <div className="flex flex-1 flex-col gap-2 p-5">
+        <h3 className="text-2xl">
+          <Link
+            href={`/games/${game.slug}`}
+            className="after:absolute after:inset-0 after:rounded-3xl focus-visible:outline-none focus-visible:after:outline-3 focus-visible:after:outline-play"
+          >
+            {game.title}
+          </Link>
+        </h3>
+        <p className="flex-1 text-ink-soft">{text.tagline || text.description}</p>
+        <GameFacts game={game} />
+        {game.coming_soon && (
+          <p className="font-semibold text-play">{t("Coming soon", "Próximamente")}</p>
+        )}
+      </div>
+    </article>
+  );
+}

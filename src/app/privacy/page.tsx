@@ -1,68 +1,133 @@
-import Link from "next/link";
+import type { Metadata } from "next";
+import { TextPage } from "@/components/legal/TextPage";
+import { CONTACT_EMAIL } from "@/lib/site";
 
-export const metadata = {
-  title: "Privacy Policy — TailoredPlay",
-};
+export const metadata: Metadata = { title: "Privacy" };
+
+const mail = (
+  <a href={`mailto:${CONTACT_EMAIL}`} className="link">
+    {CONTACT_EMAIL}
+  </a>
+);
 
 export default function PrivacyPage() {
   return (
-    <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
-      <h1 className="text-3xl font-extrabold text-white">Privacy Policy</h1>
-      <p className="mt-2 text-xs text-slate-400">Last updated: December 2026</p>
-
-      <div className="mt-8 space-y-6 text-sm leading-relaxed text-slate-300">
-        <section>
-          <h2 className="text-base font-bold text-white">1. What we collect</h2>
-          <p className="mt-1.5">
-            When you join a TailoredPlay party as a guest, we create an
-            anonymous session identifier and a random display name so your team
-            can see you in the lobby and on the podium. Avatars are generated
-            locally in your browser and are not sent to third-party avatar
-            services.
-          </p>
-        </section>
-
-        <section>
-          <h2 className="text-base font-bold text-white">2. Party data</h2>
-          <p className="mt-1.5">
-            Party lobbies, chat messages, and round scores are visible only to
-            participants who join that party with its invite code.
-          </p>
-        </section>
-
-        <section>
-          <h2 className="text-base font-bold text-white">
-            3. Email and purchases
-          </h2>
-          <p className="mt-1.5">
-            Signing in is optional. If you do, we keep your email to recognize
-            your account. Other players cannot see it. If you get a pass, we
-            keep a record of it. Mercado Pago handles the payment and receives
-            your email, and we never see your card details.
-          </p>
-        </section>
-
-        <section>
-          <h2 className="text-base font-bold text-white">4. Contact</h2>
-          <p className="mt-1.5">
-            For data deletion requests or privacy questions, write to{" "}
-            <a
-              href="mailto:Tailoredlabs@gmail.com"
-              className="font-semibold text-indigo-300 underline"
-            >
-              Tailoredlabs@gmail.com
-            </a>
-            .
-          </p>
-        </section>
-      </div>
-
-      <Link
-        href="/"
-        className="mt-10 inline-flex items-center text-xs font-semibold text-indigo-400 hover:underline"
-      >
-        ← Back to TailoredPlay
-      </Link>
-    </div>
+    <TextPage
+      updated={{ en: "December 2026", es: "diciembre de 2026" }}
+      en={{
+        title: "Privacy",
+        sections: [
+          {
+            title: "When you play as a guest",
+            body: (
+              <p>
+                We create an anonymous session and a random name you can change.
+                Your picture is drawn in your browser from that name.
+              </p>
+            ),
+          },
+          {
+            title: "In a party",
+            body: (
+              <p>
+                Names, chat messages and points are visible to the people who enter
+                that party with its code, and to our administrators when they need
+                to solve a problem.
+              </p>
+            ),
+          },
+          {
+            title: "When you sign in or get a pass",
+            body: (
+              <p>
+                Signing in is optional. We keep your email to recognise your
+                account, and other players cannot see it. We keep a record of your
+                passes. Mercado Pago handles payments and receives your email. We
+                never see your card.
+              </p>
+            ),
+          },
+          {
+            title: "When you ask to cancel something",
+            body: <p>We keep the email and the message you send, to answer you and as proof of the request.</p>,
+          },
+          {
+            title: "What stays in your browser",
+            body: (
+              <p>
+                Your session and your language. If we show ads, Google may use
+                cookies for them, and this page will say so before that happens.
+              </p>
+            ),
+          },
+          {
+            title: "Your data is yours",
+            body: (
+              <p>
+                To see, correct or delete it, write to {mail}. Deleting your
+                account also deletes your points and messages.
+              </p>
+            ),
+          },
+        ],
+      }}
+      es={{
+        title: "Privacidad",
+        sections: [
+          {
+            title: "Cuando jugás como invitado",
+            body: (
+              <p>
+                Creamos una sesión anónima y un nombre al azar que podés cambiar.
+                Tu imagen se dibuja en tu navegador a partir de ese nombre.
+              </p>
+            ),
+          },
+          {
+            title: "En una fiesta",
+            body: (
+              <p>
+                Los nombres, los mensajes del chat y los puntos los ven las
+                personas que entran a esa fiesta con su código, y nuestros
+                administradores cuando hace falta resolver un problema.
+              </p>
+            ),
+          },
+          {
+            title: "Cuando entrás con tu correo o tenés un pase",
+            body: (
+              <p>
+                Entrar con tu correo es opcional. Lo guardamos para reconocer tu
+                cuenta, y los demás jugadores no lo ven. Guardamos un registro de
+                tus pases. Mercado Pago se ocupa de los pagos y recibe tu correo.
+                Nunca vemos tu tarjeta.
+              </p>
+            ),
+          },
+          {
+            title: "Cuando pedís cancelar algo",
+            body: <p>Guardamos el correo y el mensaje que envíes, para responderte y como constancia del pedido.</p>,
+          },
+          {
+            title: "Lo que queda en tu navegador",
+            body: (
+              <p>
+                Tu sesión y tu idioma. Si mostramos publicidad, Google puede usar
+                cookies para eso, y esta página lo va a decir antes de que pase.
+              </p>
+            ),
+          },
+          {
+            title: "Tus datos son tuyos",
+            body: (
+              <p>
+                Para verlos, corregirlos o borrarlos, escribinos a {mail}. Si
+                borramos tu cuenta, también se borran tus puntos y mensajes.
+              </p>
+            ),
+          },
+        ],
+      }}
+    />
   );
 }

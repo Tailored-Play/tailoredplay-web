@@ -1,127 +1,107 @@
 "use client";
 
 import React, { useState } from "react";
-import { Party, PartyMember } from "@/types/database";
+import { useLang } from "@/lib/i18n";
 import { isSafeHttpUrl } from "@/lib/identity";
-import { ExternalLink, PhoneCall, Settings2 } from "lucide-react";
+import { Party } from "@/types/database";
 
-interface VoiceVideoBarProps {
+/** The group's own Meet, Zoom or Teams link. Hidden for guests until there is one. */
+export function VoiceVideoBar({
+  party,
+  isHost,
+  onUpdateVoiceConfig,
+}: {
   party: Party;
-  members: PartyMember[];
   isHost: boolean;
   onUpdateVoiceConfig: (updates: {
     voice_provider_type: Party["voice_provider_type"];
     voice_room_url: string | null;
   }) => Promise<void>;
-}
-
-export function VoiceVideoBar({
-  party,
-  isHost,
-  onUpdateVoiceConfig,
-}: VoiceVideoBarProps) {
-  const [isEditingConfig, setIsEditingConfig] = useState(false);
-  const [roomUrl, setRoomUrl] = useState(party.voice_room_url || "");
-  const [urlError, setUrlError] = useState<string | null>(null);
-
-  const safeRoomUrl = isSafeHttpUrl(party.voice_room_url)
+}) {
+  const { t } = useLang();
+  const [isEditing, setIsEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [hasError, setHasError] = useState(false);
+  const callUrl = isSafeHttpUrl(party.voice_room_url)
     ? party.voice_room_url!.trim()
     : null;
+  if (!isHost && !callUrl) return null;
 
-  const handleSaveConfig = async (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = roomUrl.trim();
-    if (trimmed && !isSafeHttpUrl(trimmed)) {
-      setUrlError("Please enter a valid https:// meeting link.");
+    const url = draft.trim();
+    if (url && !isSafeHttpUrl(url)) {
+      setHasError(true);
       return;
     }
-    setUrlError(null);
+    setHasError(false);
     await onUpdateVoiceConfig({
-      voice_provider_type: trimmed ? "external_link" : "none",
-      voice_room_url: trimmed || null,
+      voice_provider_type: url ? "external_link" : "none",
+      voice_room_url: url || null,
     });
-    setIsEditingConfig(false);
+    setIsEditing(false);
   };
 
   return (
-    <div className="rounded-2xl border border-slate-800/90 bg-slate-900/70 p-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/15 text-indigo-400">
-            <PhoneCall className="h-4 w-4" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-white">
-                Team Voice / Video Call
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-400">
-              {safeRoomUrl
-                ? "External meeting room linked for this party"
-                : "Share a Zoom, Google Meet, or Teams link so everyone can talk while playing"}
+    <section aria-labelledby="call-title" className="rounded-3xl bg-white p-4">
+      <h2 id="call-title" className="text-lg">
+        {t("Your call", "La llamada")}
+      </h2>
+      {isEditing ? (
+        <form onSubmit={handleSave} className="mt-2">
+          <label htmlFor="party-meeting-link" className="field-label">
+            {t("Meet, Zoom or Teams link", "Enlace de Meet, Zoom o Teams")}
+          </label>
+          <input
+            id="party-meeting-link"
+            type="url"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder="https://meet.google.com/..."
+            className="field"
+          />
+          {hasError && (
+            <p role="alert" className="error-text mt-1">
+              {t("Use a full link that starts with https://", "Usá un enlace completo que empiece con https://")}
             </p>
+          )}
+          <div className="mt-3 flex gap-3">
+            <button type="submit" className="btn btn-play btn-small">
+              {t("Save", "Guardar")}
+            </button>
+            <button type="button" onClick={() => setIsEditing(false)} className="btn btn-small">
+              {t("Cancel", "Cancelar")}
+            </button>
           </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {safeRoomUrl && (
+        </form>
+      ) : (
+        <div className="mt-2 flex flex-wrap items-center gap-x-4">
+          {callUrl && (
             <a
-              href={safeRoomUrl}
+              href={callUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/25"
+              className="btn btn-sun btn-small"
             >
-              <ExternalLink className="h-3.5 w-3.5" />
-              <span>Join Call</span>
+              {t("Join the call", "Entrar a la llamada")}
             </a>
           )}
-
           {isHost && (
             <button
               type="button"
-              onClick={() => setIsEditingConfig((v) => !v)}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-300 hover:border-indigo-500 hover:text-white"
+              onClick={() => {
+                setDraft(party.voice_room_url ?? "");
+                setIsEditing(true);
+              }}
+              className="link min-h-11 text-left"
             >
-              <Settings2 className="h-4 w-4" />
-              <span>{safeRoomUrl ? "Edit Link" : "Add Meeting Link"}</span>
+              {callUrl
+                ? t("Change the link", "Cambiar el enlace")
+                : t("Add your Meet, Zoom or Teams link", "Agregar tu enlace de Meet, Zoom o Teams")}
             </button>
           )}
         </div>
-      </div>
-
-      {isHost && isEditingConfig && (
-        <form
-          onSubmit={handleSaveConfig}
-          className="mt-3 border-t border-slate-800 pt-3"
-        >
-          <label
-            htmlFor="party-meeting-link"
-            className="block text-[10px] font-semibold uppercase text-slate-400"
-          >
-            Meeting Link (Zoom, Google Meet, or Microsoft Teams)
-          </label>
-          <div className="mt-1 flex gap-2">
-            <input
-              id="party-meeting-link"
-              type="url"
-              value={roomUrl}
-              onChange={(e) => setRoomUrl(e.target.value)}
-              placeholder="https://meet.google.com/... or https://zoom.us/j/..."
-              className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:border-indigo-500 focus:outline-none"
-            />
-            <button
-              type="submit"
-              className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-500"
-            >
-              Save
-            </button>
-          </div>
-          {urlError && (
-            <p className="mt-1.5 text-[11px] text-rose-300">{urlError}</p>
-          )}
-        </form>
       )}
-    </div>
+    </section>
   );
 }

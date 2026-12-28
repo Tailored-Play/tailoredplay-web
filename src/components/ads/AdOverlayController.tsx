@@ -1,54 +1,39 @@
 "use client";
 
 import React, { useEffect, useEffectEvent, useState } from "react";
-import { Crown, Megaphone, Play, ShieldCheck, VolumeX } from "lucide-react";
+import Link from "next/link";
+import { useLang } from "@/lib/i18n";
 
 const IS_DEV = process.env.NODE_ENV === "development";
 
 interface WebBannerAdSlotProps {
   isAdFree: boolean;
   enableWebBanners: boolean;
-  isHost: boolean;
-  onOpenUpgradeModal: () => void;
 }
 
+/** Our own message, in the place where a banner will go. Hidden while ads are off. */
 export function WebBannerAdSlot({
   isAdFree,
   enableWebBanners,
-  isHost,
-  onOpenUpgradeModal,
 }: WebBannerAdSlotProps) {
-  if (isAdFree || !enableWebBanners) {
-    return null;
-  }
+  const { t } = useLang();
+  if (isAdFree || !enableWebBanners) return null;
 
   return (
-    <div className="mx-auto my-3 flex max-w-7xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/90 bg-gradient-to-r from-slate-900 via-indigo-950/40 to-slate-900 px-4 py-2.5 text-xs">
-      <div className="flex items-center gap-2.5">
-        <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-          Sponsored Banner
-        </span>
-        <span className="text-slate-300">
-          Running a large corporate All-Hands or Team Building session? Keep
-          focus sharp with zero commercial interruptions.
-        </span>
-      </div>
-
-      {isHost ? (
-        <button
-          type="button"
-          onClick={onOpenUpgradeModal}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-500/15 px-3 py-1.5 text-xs font-bold text-amber-300 transition hover:bg-amber-500/25"
-        >
-          <Crown className="h-3.5 w-3.5 text-amber-400" />
-          <span>Host: Disable Ads for Whole Party</span>
-        </button>
-      ) : (
-        <span className="text-[11px] text-slate-400">
-          Ask your Party Host to unlock Ad-Free mode
-        </span>
-      )}
-    </div>
+    <aside
+      aria-label={t("Advertisement", "Publicidad")}
+      className="my-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white px-5 py-3"
+    >
+      <p>
+        {t(
+          "Ads keep TailoredPlay free. A host pass removes them for the whole party.",
+          "La publicidad mantiene gratis a TailoredPlay. Un pase de anfitrión la quita para toda la fiesta."
+        )}
+      </p>
+      <Link href="/passes" className="link inline-flex min-h-11 items-center">
+        {t("See passes", "Ver pases")}
+      </Link>
+    </aside>
   );
 }
 
@@ -82,6 +67,7 @@ export function AdOverlayController({
   onAdDismissedEarly,
   onOpenHostUpgrade,
 }: AdOverlayControllerProps) {
+  const { t } = useLang();
   const [secondsLeft, setSecondsLeft] = useState(durationSeconds);
   const [usingHouseFallback, setUsingHouseFallback] = useState(false);
 
@@ -172,95 +158,63 @@ export function AdOverlayController({
 
   if (!isOpen || isExempt) return null;
 
+  const isReward = adKind === "rewarded";
   return (
-    <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-slate-950/92 p-6 text-center backdrop-blur-md">
-      <div className="w-full max-w-md rounded-3xl border border-indigo-500/30 bg-slate-900/95 p-6 shadow-2xl">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-500/15 text-indigo-400">
-          <Megaphone className="h-6 w-6" />
-        </div>
-
-        <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-indigo-300">
-          <span>{adKind === "rewarded" ? "Sponsored Reward" : "Commercial Break"} • {placement}</span>
-        </div>
-
-        <h3 className="mt-3 text-lg font-extrabold text-white">
-          {adKind === "rewarded" ? "Unlock Your In-Game Bonus" : "Keep Your Team Flow Uninterrupted"}
-        </h3>
-        <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
-          {adKind === "rewarded"
-            ? "Watch this short sponsor message to claim your in-game reward. You can cancel at any time."
-            : "Your game is paused and will resume automatically when the countdown finishes."}
+    <div className="absolute inset-0 z-30 flex items-center justify-center overflow-y-auto bg-ink/95 p-4 text-white">
+      <div className="w-full max-w-md text-center">
+        <p className="font-display text-2xl font-extrabold">
+          {isReward
+            ? t("Watch this to get your reward", "Mirá esto para recibir tu premio")
+            : t("Short ad break", "Pausa publicitaria")}
         </p>
-
-        {/* Progress Bar */}
-        <div className="mt-5 overflow-hidden rounded-full bg-slate-800 h-2">
+        <p className="mt-2 text-white/85">
+          {isReward
+            ? t(
+                "The reward arrives when the time is up.",
+                "El premio llega cuando termina el tiempo."
+              )
+            : t(
+                "The game is paused and goes on by itself.",
+                "El juego está en pausa y sigue solo."
+              )}
+        </p>
+        <div className="mt-5 h-3 overflow-hidden rounded-full bg-white/20">
           <div
-            className="h-full bg-gradient-to-r from-indigo-500 to-amber-400 transition-all duration-1000"
+            className="h-full bg-sun transition-all duration-1000 ease-linear"
             style={{
-              width: `${
-                ((durationSeconds - secondsLeft) / durationSeconds) * 100
-              }%`,
+              width: `${((durationSeconds - secondsLeft) / durationSeconds) * 100}%`,
             }}
           />
         </div>
-
-        <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400">
-          <span className="inline-flex items-center gap-1">
-            <VolumeX className="h-3.5 w-3.5 text-slate-400" />
-            Unity Audio Paused
-          </span>
-          <span className="font-mono font-bold text-amber-300">
-            {adKind === "rewarded" ? `Reward grants in ${secondsLeft}s...` : `Resuming in ${secondsLeft}s...`}
-          </span>
-        </div>
-
-        {/* 1-Click Host Checkout CTA or Rewarded Cancel */}
-        <div className="mt-5 space-y-2">
-          {adKind === "rewarded" ? (
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={onAdDismissedEarly || onAdCompleted}
-                className="flex-1 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2.5 text-xs font-semibold text-slate-300 hover:text-white"
-              >
-                Cancel & Skip Reward
-              </button>
-              {IS_DEV && (
-                <button
-                  type="button"
-                  onClick={onAdCompleted}
-                  className="flex-1 rounded-xl bg-gradient-to-r from-indigo-500 to-emerald-500 px-3 py-2.5 text-xs font-bold text-white shadow-lg"
-                >
-                  Dev: Complete & Grant
-                </button>
-              )}
-            </div>
-          ) : isHost ? (
+        <p className="mt-2 font-semibold tabular-nums">
+          {isReward
+            ? t(`Reward in ${secondsLeft} s`, `Premio en ${secondsLeft} s`)
+            : t(`Back in ${secondsLeft} s`, `Volvemos en ${secondsLeft} s`)}
+        </p>
+        <div className="mt-5 flex flex-wrap justify-center gap-3">
+          {isReward ? (
             <button
               type="button"
-              onClick={onOpenHostUpgrade}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 px-4 py-3 text-xs font-extrabold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:brightness-110"
+              onClick={onAdDismissedEarly || onAdCompleted}
+              className="btn"
             >
-              <Crown className="h-4 w-4" />
-              <span>Host: Remove Ads for Entire Party Now</span>
+              {t("Close without the reward", "Cerrar sin el premio")}
+            </button>
+          ) : isHost ? (
+            <button type="button" onClick={onOpenHostUpgrade} className="btn btn-sun">
+              {t("Remove ads for everyone", "Quitar la publicidad para todos")}
             </button>
           ) : (
-            <div className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2.5 text-xs text-slate-400">
-              <ShieldCheck className="h-4 w-4 text-amber-400" />
-              <span>
-                Only the Party Host needs to upgrade to skip ads for everyone!
-              </span>
-            </div>
+            <p className="text-sm text-white/85">
+              {t(
+                "The host can remove ads for the whole party.",
+                "Quien organiza puede quitar la publicidad para toda la fiesta."
+              )}
+            </p>
           )}
-
-          {IS_DEV && adKind !== "rewarded" && (
-            <button
-              type="button"
-              onClick={onAdCompleted}
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 underline hover:text-slate-300"
-            >
-              <Play className="h-3 w-3" />
-              <span>Dev Test: Skip Countdown & Trigger ResumeFromAd()</span>
+          {IS_DEV && (
+            <button type="button" onClick={onAdCompleted} className="btn">
+              Dev: finish now
             </button>
           )}
         </div>

@@ -3,6 +3,7 @@ import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import {
   isAllowedBuildFileName,
+  isAllowedImageName,
   isValidGameSlug,
   requireAdminUser,
 } from "@/lib/supabase/auth-guards";
@@ -62,6 +63,9 @@ export function resolveWebGLFileHeaders(fileName: string): {
       cacheControl: IMMUTABLE_CACHE_CONTROL,
     };
   }
+  if (lower.endsWith(".webp")) {
+    return { contentType: "image/webp", cacheControl: IMMUTABLE_CACHE_CONTROL };
+  }
   if (lower.endsWith(".wasm")) {
     return {
       contentType: "application/wasm",
@@ -112,9 +116,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!isAllowedBuildFileName(fileName)) {
+    if (!isAllowedBuildFileName(fileName) && !isAllowedImageName(fileName)) {
       return NextResponse.json(
-        { error: "Disallowed build file name" },
+        { error: "Disallowed file name" },
         { status: 400 }
       );
     }

@@ -43,6 +43,12 @@ export interface MonetizationSettings {
   updated_at: string;
 }
 
+export interface GameTranslation {
+  tagline?: string;
+  description?: string;
+  how_to_play?: string;
+}
+
 export interface Game {
   id: string;
   slug: string;
@@ -57,6 +63,15 @@ export interface Game {
   build_file_prefix: string;
   ads_mode: AdsMode;
   is_published: boolean;
+  /** Listed, but nobody can start it yet. */
+  coming_soon: boolean;
+  sort_order: number;
+  tagline: string;
+  /** One step per line. */
+  how_to_play: string;
+  accent_color: string;
+  screenshots: string[];
+  translations: { es?: GameTranslation };
   created_at: string;
 }
 
@@ -140,7 +155,30 @@ export interface PassOrder {
   id: string;
   plan_type: PlanType;
   amount_ars: number;
-  status: "pending" | "paid" | "refunded";
+  status: "pending" | "paid" | "refund_requested" | "refunded";
+  created_at: string;
+  paid_at: string | null;
+  /** Null while the pass waits for its owner to start it. */
+  started_at: string | null;
+}
+
+/** A row in the admin list of purchases. */
+export interface AdminOrder extends PassOrder {
+  email: string | null;
+  username: string;
+  percent_off: number;
+}
+
+export interface CancellationRequest {
+  id: string;
+  code: string;
+  kind: "withdrawal" | "service_end";
+  email: string;
+  order_id: string | null;
+  message: string;
+  status: "new" | "done" | "refused";
+  answer: string;
+  created_at: string;
 }
 
 export interface PromoCode {

@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TailoredPlay: party games in the browser</title>
+<meta name="description" content="Take a game off the shelf, share one link or a 6-character code, and play together in the browser.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caprasimo&family=Hanken+Grotesk:wght@400..900&family=Limelight&family=Shrikhand&display=swap" rel="stylesheet">
+<style>
+:root {
+  --wall: #c3d9d6; --wall-deep: #a9c6c4; --ink: #12302f; --quiet: #34524f;
+  --birch: #e6c295; --birch-light: #f3d9b4; --birch-dark: #b98a57;
+  --blue: #1746b8; --paper: #fdfefb;
+  --pad: max(24px, calc((100vw - 1296px) / 2));
+  --grain: repeating-linear-gradient(91deg, rgb(120 72 24 / .09) 0 2px, transparent 2px 9px, rgb(120 72 24 / .05) 9px 12px, transparent 12px 27px);
+}
+* { box-sizing: border-box; margin: 0; }
+html { scroll-behavior: smooth; }
+body { background: var(--wall); color: var(--ink); font: 450 18px/1.5 "Hanken Grotesk", "Segoe UI", sans-serif; overflow-x: clip; }
+a { color: inherit; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; }
+img, svg { display: block; }
+h1, h2, h3 { font-weight: 800; line-height: 1.08; letter-spacing: -.022em; text-wrap: balance; }
+p { text-wrap: pretty; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; border-radius: 4px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.skip { position: absolute; left: 12px; top: -80px; z-index: 30; padding: 12px 18px; background: var(--paper); }
+.skip:focus { top: 12px; }
+
+.btn { min-height: 52px; padding: 0 24px; border-radius: 8px; background: var(--blue); color: #fff; font-weight: 750; font-size: 18px; box-shadow: 0 4px 0 #0d2d7c; }
+.btn:hover:not(:disabled) { background: #2257d4; }
+.btn:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #0d2d7c; }
+.btn:disabled { background: #dde6e3; color: var(--quiet); box-shadow: none; cursor: default; }
+.btn.plain { background: var(--paper); color: var(--ink); box-shadow: 0 0 0 2px var(--ink) inset; }
+
+/* Header */
+.top { position: relative; z-index: 5; display: flex; align-items: center; gap: 28px; padding: 14px var(--pad); }
+.logo { min-height: 44px; display: flex; align-items: center; font-size: 24px; font-weight: 850; letter-spacing: -.035em; text-decoration: none; }
+.menu { flex: 1; display: flex; align-items: center; gap: 26px; }
+.menu > a { min-height: 44px; display: flex; align-items: center; font-weight: 600; text-decoration: none; }
+.menu > a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
+.lang { margin-left: auto; display: flex; padding: 3px; background: var(--wall-deep); border-radius: 8px; }
+.lang button { min-width: 44px; min-height: 44px; font-weight: 700; border-radius: 6px; }
+.lang button[aria-pressed="true"] { background: var(--paper); box-shadow: 0 1px 3px rgb(18 48 47 / .3); }
+.guest { display: flex; align-items: center; height: 50px; padding: 0 14px; gap: 9px; background: var(--paper); border-radius: 8px; }
+.guest i { width: 12px; height: 12px; border-radius: 50%; background: #c9d6d3; box-shadow: inset 0 1px 3px rgb(18 48 47 / .7); }
+.guest input { width: 88px; height: 44px; border: 0; background: none; outline: 0; font-weight: 700; }
+.guest:focus-within { outline: 3px solid var(--blue); outline-offset: 2px; }
+.menu-btn { display: none; }
+
+/* Wall, sunlight, shelf */
+.wall { position: relative; isolation: isolate; }
+.sun { position: absolute; z-index: -1; inset: -80px 0 0; overflow: hidden; pointer-events: none; }
+.sun i { position: absolute; width: 21vw; height: 340px; background: #fff3c9; opacity: .62; transform: skew(-24deg, 9deg); filter: blur(3px); }
+.sun i:nth-child(1) { left: 34vw; top: -40px; } .sun i:nth-child(2) { left: 57vw; top: 14px; }
+.sun i:nth-child(3) { left: 23.5vw; top: 322px; } .sun i:nth-child(4) { left: 46.5vw; top: 376px; }
+
+.intro { display: grid; grid-template-columns: 1fr auto; gap: 48px; align-items: end; padding: 26px var(--pad) 0; }
+.intro h1 { font-size: clamp(34px, 3.9vw, 56px); max-width: 13.5em; }
+.intro p { max-width: 35em; margin-top: 14px; font-size: 19px; }
+
+/* Tile rack: one real input, drawn as six wooden tiles */
+.rack-label { display: block; font-weight: 700; margin-bottom: 10px; }
+.rack-row { display: flex; align-items: flex-end; gap: 14px; }
+.rack { position: relative; display: flex; gap: 6px; padding: 8px 14px 22px; border-radius: 6px; background: linear-gradient(transparent 44px, #a87443 44px, #c08a54 56px, #8f5f33); }
+.rack::after { content: ""; position: absolute; z-index: -1; left: 3%; right: 3%; bottom: -5px; height: 14px; background: rgb(18 48 47 / .5); filter: blur(6px); }
+.rack input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: text; }
+.rack:focus-within { outline: 3px solid var(--blue); outline-offset: 4px; }
+.tile { width: 46px; height: 50px; display: grid; place-items: center; border-radius: 5px; font-size: 27px; font-weight: 800; line-height: 1; background: rgb(18 48 47 / .13); box-shadow: inset 0 2px 4px rgb(18 48 47 / .25); }
+.tile.set { background: var(--grain), #f6dfba; box-shadow: 0 3px 0 #c79b67, 0 5px 7px rgb(18 48 47 / .35); animation: drop .28s cubic-bezier(.2,.8,.3,1); }
+.rack:focus-within .tile.next { box-shadow: inset 0 0 0 3px var(--blue); }
+@keyframes drop { from { transform: translateY(-22px) rotate(-7deg); opacity: 0; } }
+.note { min-height: 26px; margin-top: 8px; font-size: 16px; font-weight: 600; }
+
+.shelf { position: relative; height: 478px; margin: 0 var(--pad); --w: 236px; --h: 318px; --d: 62px; }
+.board { position: absolute; left: 50%; width: 100vw; translate: -50%; bottom: 40px; height: 88px; z-index: -1; background: var(--grain), linear-gradient(#cfa470, var(--birch-light) 46px, var(--birch-light) 58px, var(--birch) 59px, #d3a873); }
+.board::after { content: ""; position: absolute; inset: 100% 0 auto; height: 40px; background: linear-gradient(rgb(18 48 47 / .38), transparent); }
+
+.box { position: absolute; left: 0; bottom: 84px; width: var(--w); height: var(--h); padding: 0; transform: translateX(var(--x)); transition: transform .8s cubic-bezier(.3,.9,.3,1); }
+.box:focus-visible { outline-offset: 14px; }
+.box::after { content: ""; position: absolute; z-index: -1; left: 2%; right: -14%; bottom: -15px; height: 28px; background: rgb(60 32 8 / .55); filter: blur(9px); border-radius: 50%; }
+.cube { position: absolute; inset: 0; transform-style: preserve-3d; transform-origin: 50% -10%; transform: perspective(1500px) rotateY(36deg); transition: transform .8s cubic-bezier(.3,.9,.3,1); }
+.box:hover .cube { transform: perspective(1500px) translateY(-10px) rotateY(26deg); }
+.box[aria-pressed="true"] .cube { transform: perspective(1500px) translateZ(70px) rotateY(15deg); }
+.face { position: absolute; overflow: hidden; backface-visibility: hidden; background: var(--side); }
+.front { inset: 0; transform: translateZ(calc(var(--d) / 2)); border-radius: 2px; }
+.front::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, rgb(255 255 255 / .34), transparent 32%); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .28); }
+.spine { left: calc(var(--d) / -2); top: 0; width: var(--d); height: 100%; transform: rotateY(-90deg); display: flex; align-items: center; justify-content: space-between; writing-mode: vertical-rl; padding: calc(var(--w) * .06) 0; color: #fff; }
+.spine::after { content: ""; position: absolute; inset: 0; background: rgb(0 0 0 / .16); }
+.lid-top { left: 0; top: calc(var(--d) / -2); width: 100%; height: var(--d); transform: rotateX(90deg); filter: brightness(1.25); }
+.spine b { font-weight: 400; font-size: calc(var(--w) * .105); line-height: 1; white-space: nowrap; }
+.spine span { font-size: calc(var(--w) * .06); font-weight: 700; }
+.art { position: absolute; inset: 0; }
+.art > * { width: 100%; height: 100%; object-fit: cover; }
+.name { position: absolute; left: 6%; right: 6%; text-align: center; color: #fff; }
+.print { position: absolute; inset: auto 0 0; display: flex; justify-content: space-between; padding: calc(var(--w) * .035) calc(var(--w) * .055); font-size: calc(var(--w) * .062); font-weight: 750; line-height: 1.2; color: #fff; background: var(--side); }
+.g-abyssal { --side: #0b3f9e; } .g-housemates { --side: #a13f31; } .g-sands { --side: #151d3a; }
+.g-abyssal b, .g-abyssal .name { font-family: Shrikhand, cursive; }
+.g-housemates b, .g-housemates .name { font-family: Caprasimo, serif; }
+.g-sands b, .g-sands .name { font-family: Limelight, serif; }
+.g-abyssal .name { top: 4%; font-size: calc(var(--w) * .2); line-height: .9; color: #ffd63f; transform: rotate(-4deg); text-shadow: 0 .05em 0 #0b2f7c, .03em .08em 0 #0b2f7c, -.03em .03em 0 #0b2f7c, .03em -.02em 0 #0b2f7c; }
+.g-abyssal .art img { mask-image: linear-gradient(transparent 1%, #000 16%); object-position: 47.5% 0; scale: 1.02; transform-origin: 50% 0; height: 112%; translate: 0 16%; }
+.g-abyssal .art { background: #1cb3f4; }
+.g-housemates .name { top: 5%; font-size: calc(var(--w) * .142); line-height: 1; color: #fff; text-shadow: 0 .06em 0 #5b2417; }
+.g-sands .name { bottom: 13%; font-size: calc(var(--w) * .155); line-height: 1; color: #f3d588; }
+.g-sands .art { background: radial-gradient(circle at 50% 38%, #3d4d84, #151d3a 70%); }
+.g-sands .art svg { position: absolute; width: 104%; height: auto; left: -2%; top: 4%; }
+
+/* What is inside */
+.inside { position: absolute; left: 736px; right: 0; bottom: 72px; display: grid; grid-template-columns: 268px 1fr; gap: 24px; align-items: end; visibility: hidden; opacity: 0; transition: opacity .2s, visibility 0s .2s; }
+.inside.on { visibility: visible; opacity: 1; transition: opacity .35s .25s, visibility 0s; }
+.tray { position: relative; height: 296px; border-radius: 4px; background: var(--felt); border: 13px solid var(--card); box-shadow: inset 0 8px 18px rgb(0 0 0 / .5), 0 16px 18px -10px rgb(60 32 8 / .7), 0 3px 0 rgb(0 0 0 / .25); transform: translateX(-190px); }
+.inside.on .tray { transform: none; transition: transform .8s .2s cubic-bezier(.2,.9,.3,1); }
+.inside-abyssal .tray { --felt: #0d57b5; --card: #ffd23b; }
+.inside-housemates .tray { --felt: #5b9cc4; --card: #a13f31; }
+.inside-sands .tray { --felt: #1c2648; --card: #c79a45; }
+.tray > * { position: absolute; }
+.token { border-radius: 50%; border: 4px solid #fff; box-shadow: 0 4px 7px rgb(0 0 0 / .45); }
+.card { width: 62px; height: 84px; border-radius: 6px; background: #fdfefb; color: #14264d; display: grid; place-content: center; text-align: center; font-weight: 850; font-size: 32px; line-height: 1; box-shadow: 0 3px 7px rgb(0 0 0 / .45); }
+.card small { display: block; font-size: 13px; font-weight: 700; margin-top: 3px; }
+.card.on-blue { background: #7bd0ff; }
+.air { display: grid; grid-template-columns: repeat(13, 1fr); gap: 4px; left: 12px; right: 12px; bottom: 9px; }
+.air i { height: 12px; border-radius: 3px; background: #8bdcff; box-shadow: 0 2px 2px rgb(0 0 0 / .4); }
+.piece { filter: drop-shadow(0 5px 4px rgb(0 0 0 / .4)); }
+.wish { background: repeating-linear-gradient(45deg, #17655b 0 7px, #1f7a6e 7px 14px); border: 5px solid #fff; }
+.time { background: #26345f; border: 2px solid #e2bd62; }
+.time i { width: 22px; height: 46px; background: var(--c); clip-path: polygon(50% 0, 100% 45%, 50% 100%, 0 45%); }
+
+.sheet { position: relative; padding: 20px 20px 22px; background: var(--paper); box-shadow: 0 12px 16px -8px rgb(60 32 8 / .6), 0 1px 3px rgb(18 48 47 / .3); transform: rotate(.7deg); }
+.sheet::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, transparent 49%, rgb(18 48 47 / .1) 50%, transparent 53%); }
+.sheet h2 { font-size: 25px; }
+.sheet p { margin-top: 8px; font-size: 16.5px; line-height: 1.42; }
+.sheet .facts { margin-top: 10px; font-weight: 700; font-size: 16.5px; line-height: 1.4; }
+.sheet .btn { width: 100%; margin-top: 16px; position: relative; }
+
+/* Backs of the boxes */
+.block { padding: clamp(64px, 8vw, 116px) var(--pad); }
+.block > h2, .pair h2, .stub h2 { font-size: clamp(32px, 3.6vw, 50px); }
+.table { background: #1c5a50; color: #f3faf7; }
+.table :focus-visible { outline-color: #ffd63f; }
+.backs { display: grid; grid-template-columns: 1.55fr 1fr; gap: 32px; margin-top: 44px; align-items: stretch; }
+.back { color: #fff; padding: 26px; border-radius: 4px; box-shadow: 0 22px 26px -14px rgb(0 0 0 / .8), 0 0 0 1px rgb(0 0 0 / .15), inset 0 0 0 1px rgb(255 255 255 / .2); background: var(--side); display: flex; flex-direction: column; }
+.back.g-abyssal { grid-row: span 2; }
+.back h3 { font-weight: 400; letter-spacing: 0; font-size: 36px; }
+.back.g-abyssal h3 { font-family: Shrikhand, cursive; font-size: 52px; color: #ffd63f; }
+.back.g-housemates h3 { font-family: Caprasimo, serif; } .back.g-sands h3 { font-family: Limelight, serif; color: #f3d588; }
+.back p { margin-top: 8px; max-width: 34em; }
+.back .facts { max-width: none; margin-top: auto; padding-top: 16px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 20px; font-weight: 750; }
+.pics { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 20px; }
+.pics img { width: 100%; border: 4px solid #fff; aspect-ratio: 16/9; object-fit: cover; }
+.pics img:first-child { grid-column: 1 / -1; }
+.pic { height: 170px; margin-top: 16px; border: 4px solid #fff; overflow: hidden; }
+.pic img, .pic svg { width: 100%; height: 100%; object-fit: cover; }
+
+/* Rules sheet */
+.how { background: var(--wall); }
+.leaflet { display: grid; grid-template-columns: repeat(3, 1fr); padding: 0; margin: 44px 0 0; list-style: none; box-shadow: 0 24px 30px -20px rgb(18 48 47 / .7); }
+.leaflet li { padding: 34px 34px 38px; background: linear-gradient(90deg, rgb(18 48 47 / .13), transparent 14%, transparent 90%, rgb(18 48 47 / .05)), var(--paper); }
+.leaflet li:nth-child(2) { background: linear-gradient(90deg, rgb(18 48 47 / .02), rgb(18 48 47 / .1)), var(--paper); }
+.leaflet h3 { font-size: 26px; }
+.leaflet p { margin-top: 8px; }
+.leaflet svg { width: 100%; height: 170px; margin-bottom: 26px; }
+.device { margin-top: 28px; font-weight: 700; }
+
+/* Teams and friends */
+.pair { display: grid; grid-template-columns: 1.15fr 1fr; background: var(--grain), var(--birch); }
+.pair > div { padding: clamp(56px, 7vw, 100px) var(--pad) clamp(56px, 7vw, 100px) var(--pad); }
+.pair > div:first-child { padding-right: 56px; }
+.pair > div:last-child { padding-left: 56px; background: #bfe0a9; color: var(--ink); }
+.pair p { margin-top: 14px; max-width: 29em; font-size: 20px; }
+.scene { position: relative; height: 270px; margin-bottom: 38px; }
+.scene > * { position: absolute; }
+.slip { background: var(--paper); color: var(--ink); padding: 18px 22px; box-shadow: 0 14px 18px -10px rgb(0 0 0 / .6); font-weight: 600; line-height: 1.4; }
+.slip u { color: var(--blue); text-underline-offset: 4px; }
+.mini-tiles { display: flex; gap: 5px; }
+.mini-tiles .tile { animation: none; color: var(--ink); }
+
+/* Pass, as a ticket stub */
+.passes { background: #eef4f1; }
+.stub { display: grid; grid-template-columns: 1.3fr 1fr; background: var(--blue); color: #fff; box-shadow: 0 20px 24px -14px rgb(18 48 47 / .7); -webkit-mask: radial-gradient(circle 15px at 56.52% 0, transparent 98%, #000) top / 100% 51% no-repeat, radial-gradient(circle 15px at 56.52% 100%, transparent 98%, #000) bottom / 100% 51% no-repeat; mask: radial-gradient(circle 15px at 56.52% 0, transparent 98%, #000) top / 100% 51% no-repeat, radial-gradient(circle 15px at 56.52% 100%, transparent 98%, #000) bottom / 100% 51% no-repeat; }
+.stub > * { padding: 52px 48px; }
+.stub > p { border-left: 3px dashed rgb(255 255 255 / .6); font-size: 21px; align-self: stretch; display: flex; align-items: center; }
+
+footer { background: var(--ink); color: #eef6f3; padding: 48px var(--pad) 44px; display: flex; flex-wrap: wrap; gap: 20px 56px; }
+footer nav { flex: 1 1 520px; display: flex; flex-wrap: wrap; gap: 0 28px; }
+footer nav a { min-height: 44px; display: inline-flex; align-items: center; text-underline-offset: 5px; text-decoration-color: #7fa39d; }
+footer nav a:hover { text-decoration-color: #fff; }
+footer :focus-visible { outline-color: #ffd63f; }
+.legal { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 12px; }
+.legal button { min-height: 44px; padding: 0 18px; border-radius: 6px; border: 1.5px solid #9dbcb6; font-size: 16px; }
+.legal button:hover { background: #214a48; }
+
+/* Host panel: a paper ticket */
+dialog { width: min(470px, calc(100vw - 32px)); margin: auto; padding: 0; border: 0; background: var(--paper); color: var(--ink); border-radius: 6px; }
+dialog::backdrop { background: rgb(12 38 37 / .6); }
+dialog > div { padding: 26px 28px; }
+dialog h2 { font-size: 27px; }
+dialog p { margin-top: 10px; font-size: 17px; }
+.ticket-code { background: var(--birch); border-block: 3px dashed var(--paper); }
+.ticket-code .mini-tiles { justify-content: center; }
+.row { display: flex; gap: 12px; }
+.row .btn { flex: 1; }
+
+@media (max-width: 1240px) {
+  .intro { grid-template-columns: 1fr; gap: 28px; }
+  .shelf { height: auto; margin: 26px 0 0; padding: 0 var(--pad) 60px; --w: min(24vw, 210px); --h: calc(var(--w) * 1.34); --d: calc(var(--w) * .25); }
+  .boxes { position: relative; height: calc(var(--h) + 66px); max-width: 780px; margin: auto; }
+  .box { bottom: 40px; left: calc(var(--slot) * 33.33% + 16.66% - var(--w) / 2); transform: none; }
+  .cube { transform: perspective(700px) rotateY(30deg); }
+  .box:hover .cube { transform: perspective(700px) rotateY(24deg); }
+  .box[aria-pressed="true"] .cube { transform: perspective(700px) translateZ(40px) rotateY(16deg); }
+  .board { bottom: auto; top: calc(var(--h) - 10px); height: 66px; background: var(--grain), linear-gradient(#cfa470, var(--birch-light) 38px, var(--birch-light) 44px, var(--birch) 45px, #d3a873); }
+  .boxes .face.front::after { box-shadow: none; }
+  .shelf .open { display: grid; max-width: 720px; margin: 34px auto 0; }
+  .inside { grid-area: 1 / 1; position: static; grid-template-columns: 268px 1fr; align-items: center; }
+  .tray, .inside.on .tray { transform: none; }
+}
+@media (max-width: 860px) {
+  .top { justify-content: space-between; padding-block: 8px; }
+  .menu-btn { display: block; min-height: 44px; padding: 0 16px; background: var(--paper); border-radius: 8px; font-weight: 700; }
+  .menu { display: none; position: absolute; top: 60px; left: 24px; right: 24px; flex-wrap: wrap; gap: 4px 12px; padding: 14px 20px 18px; background: var(--paper); border-radius: 8px; box-shadow: 0 18px 40px rgb(18 48 47 / .4); }
+  .menu.open { display: flex; }
+  .menu > a { flex-basis: 100%; }
+  .lang { margin: 0; } .guest { margin-left: auto; background: #e4eeeb; }
+  .intro { padding-top: 10px; gap: 20px; }
+  .intro p { font-size: 17px; margin-top: 10px; line-height: 1.42; }
+  .rack-row { gap: 10px; }
+  .rack { flex: 1; max-width: 340px; gap: 4px; padding-inline: 8px; }
+  .rack-row .btn { padding: 0 16px; }
+  .tile { flex: 1; width: auto; min-width: 0; font-size: 23px; }
+  .note { min-height: 24px; margin-top: 6px; }
+  .shelf { margin-top: 6px; }
+  .backs, .leaflet, .pair, .stub { grid-template-columns: 1fr; }
+  .back { padding: 20px; }
+  .back.g-abyssal h3 { font-size: 40px; }
+  .leaflet li, .leaflet li:nth-child(2) { padding: 24px 24px 30px; background: linear-gradient(rgb(18 48 47 / .12), transparent 12%), var(--paper); }
+  .leaflet svg { height: 140px; margin-bottom: 18px; }
+  .pair > div, .pair > div:first-child, .pair > div:last-child { padding: 48px 24px; }
+  .scene { height: 230px; }
+  .stub { -webkit-mask: none; mask: none; }
+  .stub > * { padding: 32px 26px; }
+  .stub > p { border-left: 0; border-top: 3px dashed rgb(255 255 255 / .6); font-size: 19px; }
+  .mini-tiles .tile { flex: none; width: 42px; }
+}
+@media (max-width: 620px) {
+  .inside { grid-template-columns: 1fr; gap: 0; align-content: start; }
+  .tray { width: 268px; justify-self: center; }
+  .sheet { margin-top: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#shelf">Skip to the games</a>
+<div class="wall" id="top">
+  <div class="sun" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <header class="top">
+    <a class="logo" href="#top">TailoredPlay</a>
+    <button class="menu-btn" aria-expanded="false" aria-controls="menu">Menu</button>
+    <nav class="menu" id="menu" aria-label="Main">
+      <a href="#games">Games</a><a href="#how">How it works</a><a href="#passes">Passes</a>
+      <div class="lang" role="group" aria-label="Language">
+        <button aria-pressed="true" aria-label="English">EN</button><button aria-pressed="false" aria-label="Español" lang="es">ES</button>
+      </div>
+      <label class="guest"><i aria-hidden="true"></i><span class="sr">Your name in the party</span><input value="Guest" maxlength="16" autocomplete="off"></label>
+    </nav>
+  </header>
+
+  <main>
+    <div class="intro">
+      <div>
+        <h1>Take a game off the shelf and play it together</h1>
+        <p>Host a party in your browser and share one link or a 6-character code. No download, and guests need no account.</p>
+      </div>
+      <form class="join" novalidate>
+        <label class="rack-label" for="code">Got a code? Type it on the rack</label>
+        <div class="rack-row">
+          <div class="rack">
+            <span class="tile" aria-hidden="true"></span><span class="tile" aria-hidden="true"></span><span class="tile" aria-hidden="true"></span><span class="tile" aria-hidden="true"></span><span class="tile" aria-hidden="true"></span><span class="tile" aria-hidden="true"></span>
+            <input id="code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="note">
+          </div>
+          <button class="btn">Join</button>
+        </div>
+        <p class="note" id="note" role="status"></p>
+      </form>
+    </div>
+
+    <div class="shelf" id="shelf">
+      <div class="boxes" role="group" aria-label="Games on the shelf">
+        <div class="board" aria-hidden="true"></div>
+        <button class="box g-abyssal" data-pick="abyssal" aria-pressed="true" aria-label="Abyssal Relics, 1 to 8 players, about 10 minutes">
+          <span class="cube" aria-hidden="true">
+            <span class="face front"><span class="art"><img src="art/abyssal-relics-cover.webp" alt=""></span><span class="name">Abyssal Relics</span><span class="print"><span>1–8 players</span><span>10 min</span></span></span>
+            <span class="face spine"><b>Abyssal Relics</b><span>1–8</span></span><span class="face lid-top"></span>
+          </span></button>
+        <button class="box g-housemates" data-pick="housemates" aria-pressed="false" aria-label="Housemates, 2 to 4 players, about 10 minutes, coming soon">
+          <span class="cube" aria-hidden="true">
+            <span class="face front"><span class="art" data-room="690 -60 560 755"></span><span class="name">Housemates</span><span class="print"><span>2–4 players</span><span>10 min</span></span></span>
+            <span class="face spine"><b>Housemates</b><span>2–4</span></span><span class="face lid-top"></span>
+          </span></button>
+        <button class="box g-sands" data-pick="sands" aria-pressed="false" aria-label="Sands of Time, 2 to 8 players, about 5 minutes, coming soon">
+          <span class="cube" aria-hidden="true">
+            <span class="face front"><span class="art" data-astrolabe></span><span class="name">Sands of Time</span><span class="print"><span>2–8 players</span><span>5 min</span></span></span>
+            <span class="face spine"><b>Sands of Time</b><span>2–8</span></span><span class="face lid-top"></span>
+          </span></button>
+      </div>
+
+      <div class="open" aria-live="polite">
+        <article class="inside inside-abyssal on" data-for="abyssal">
+          <div class="tray" role="img" aria-label="In the box: a submarine, divers, relics, step cards and one shared air supply">
+            <img class="token" src="art/piece-sub.webp" alt="" style="left:10px;top:12px;width:122px">
+            <img class="token" src="art/piece-diver.webp" alt="" style="left:146px;top:8px;width:74px">
+            <img class="token" src="art/piece-star.webp" alt="" style="left:176px;top:84px;width:56px">
+            <img class="token" src="art/piece-vase.webp" alt="" style="left:122px;top:92px;width:50px">
+            <span class="card" style="left:24px;top:136px;rotate:-7deg">4<small>steps</small></span>
+            <span class="card on-blue" style="left:88px;top:134px;rotate:2deg">5<small>steps</small></span>
+            <span class="card" style="left:154px;top:138px;rotate:9deg">3<small>steps</small></span>
+            <span class="air"></span>
+          </div>
+          <div class="sheet"><h2>Abyssal Relics</h2><p>Dive together for relics on one shared air supply. Push your luck, then get back to the submarine.</p><p class="facts">1 to 8 players<br>About 10 minutes</p><button class="btn" data-host>Host this game</button></div>
+        </article>
+        <article class="inside inside-housemates" data-for="housemates">
+          <div class="tray" role="img" aria-label="In the box: furniture for one flat and cards with hidden wishes">
+            <img class="piece" src="art/hm-living-sofa.webp" alt="" style="left:6px;top:14px;width:142px">
+            <img class="piece" src="art/hm-lamp-floor.webp" alt="" style="left:154px;top:6px;width:38px">
+            <img class="piece" src="art/hm-plant-monstera.webp" alt="" style="left:182px;top:42px;width:62px">
+            <img class="piece" src="art/hm-bathroom-tub.webp" alt="" style="left:8px;top:112px;width:96px">
+            <img class="piece" src="art/hm-teapot.webp" alt="" style="left:112px;top:122px;width:54px">
+            <img class="piece" src="art/hm-kitchen-chair.webp" alt="" style="left:16px;top:192px;width:46px">
+            <img class="piece" src="art/hm-books-stack.webp" alt="" style="left:72px;top:204px;width:48px">
+            <span class="card wish" style="left:124px;top:178px;rotate:-8deg"></span><span class="card wish" style="left:168px;top:172px;rotate:7deg"></span>
+          </div>
+          <div class="sheet"><h2>Housemates</h2><p>Decorate one flat together while each of you hides your own wishes.</p><p class="facts">2 to 4 players<br>About 10 minutes</p><button class="btn" disabled>Coming soon</button></div>
+        </article>
+        <article class="inside inside-sands" data-for="sands">
+          <div class="tray" role="img" aria-label="In the box: a brass astrolabe and cards">
+            <span data-astrolabe style="left:26px;top:6px;width:190px"></span>
+            <span class="card time" style="--c:#3fd0ae;left:22px;top:176px;rotate:-9deg"><i></i></span><span class="card time" style="--c:#f07a74;left:90px;top:170px"><i></i></span><span class="card time" style="--c:#f2c53d;left:158px;top:176px;rotate:9deg"><i></i></span>
+          </div>
+          <div class="sheet"><h2>Sands of Time</h2><p>A cooperative card game on a brass astrolabe. Take turns to keep it balanced.</p><p class="facts">2 to 8 players<br>About 5 minutes</p><button class="btn" disabled>Coming soon</button></div>
+        </article>
+      </div>
+    </div>
+
+    <section class="block table" id="games">
+      <h2>Turn the boxes over</h2>
+      <div class="backs">
+        <article class="back g-abyssal">
+          <h3>Abyssal Relics</h3>
+          <p>Pick a card to set how deep you go. Grab the relic or leave it, and get back to the submarine before the shared air runs out.</p>
+          <div class="pics"><img src="art/abyssal-relics-1.webp" alt="Four divers beside a yellow submarine, with a dotted path down to a relic"><img src="art/abyssal-relics-2.webp" alt="A diver choosing between Grab and Leave while the air is low"><img src="art/abyssal-relics-3.webp" alt="A diver among glowing mushrooms and star relics in dark water"></div>
+          <p class="facts"><span>1 to 8 players</span><span>About 10 minutes</span><span>Ready to play</span></p>
+        </article>
+        <article class="back g-housemates">
+          <h3>Housemates</h3><p>One flat, one group, and wishes nobody else can see.</p>
+          <div class="pic"><img src="art/housemates-cover.webp" alt="A furnished flat seen from above, with a living room, bedroom, kitchen and bathroom" style="object-position:50% 45%"></div>
+          <p class="facts"><span>2 to 4 players</span><span>About 10 minutes</span><span>Coming soon</span></p>
+        </article>
+        <article class="back g-sands">
+          <h3>Sands of Time</h3><p>Take turns to play cards and keep the astrolabe balanced.</p>
+          <div class="pic"><img src="art/sands-cover.webp" alt="A brass astrolabe with coloured pointers around a pleated dial" style="object-position:50% 16%;filter:brightness(1.6)"></div>
+          <p class="facts"><span>2 to 8 players</span><span>About 5 minutes</span><span>Coming soon</span></p>
+        </article>
+      </div>
+    </section>
+
+    <section class="block how" id="how">
+      <h2>How it works</h2>
+      <ol class="leaflet">
+        <li><svg viewBox="0 0 300 170" aria-hidden="true"><path d="M10 150H290" stroke="#b98a57" stroke-width="10"/><path d="M40 45h34v100H40z" fill="#a13f31"/><path d="M78 45h34v100H78z" fill="#151d3a"/><path d="M196 45h34v100h-34z" fill="#1f7a6e"/><path d="M234 45h34v100h-34z" fill="#c79a45"/><path d="M122 18h64v100h-64z" fill="#0b3f9e"/><circle cx="154" cy="62" r="20" fill="#ffd23b"/><path d="M154 144v-16m-7 7l7-8 7 8" stroke="#12302f" stroke-width="4" fill="none"/></svg>
+          <h3>1. Pick a game</h3><p>One person hosts and takes a box off the shelf.</p></li>
+        <li><svg viewBox="0 0 300 170" aria-hidden="true"><path d="M150 52L52 118M150 52V124M150 52L248 118" stroke="#1746b8" stroke-width="4" stroke-dasharray="3 9" stroke-linecap="round"/><path d="M92 14h116v52H92z" fill="#1746b8"/><path d="M112 32h76M112 47h48" stroke="#fff" stroke-width="6"/><g fill="#12302f"><circle cx="50" cy="126" r="13"/><path d="M26 166a24 24 0 0 1 48 0z"/><circle cx="150" cy="126" r="13"/><path d="M126 166a24 24 0 0 1 48 0z"/><circle cx="250" cy="126" r="13"/><path d="M226 166a24 24 0 0 1 48 0z"/></g></svg>
+          <h3>2. Send the link</h3><p>Or read out the 6-character code. Guests need no account.</p></li>
+        <li><svg viewBox="0 0 300 170" aria-hidden="true"><path d="M62 14h176v116H62z" fill="#12302f"/><path d="M72 24h156v96H72z" fill="#1593e6"/><path d="M72 24h42l12 42-14 54H72zM228 24h-38l-8 48 16 48h30z" fill="#ec7598"/><rect x="128" y="34" width="44" height="22" rx="11" fill="#ffd23b"/><path d="M132 80h34l-9 14h-16z" fill="#a1533a"/><circle cx="149" cy="71" r="9" fill="#fff"/><path d="M34 138h232l14 16H20z" fill="#7d9a95"/></svg>
+          <h3>3. Play</h3><p>The game opens in the browser for everyone.</p></li>
+      </ol>
+      <p class="device">Best on a computer. On a phone, turn it sideways to play.</p>
+    </section>
+
+    <section class="pair" aria-label="Who it is for">
+      <div>
+        <div class="scene" aria-hidden="true">
+          <div class="slip" style="left:0;top:8px;width:min(330px,84%);rotate:-2deg">Ten minutes before the next call. Who is in? <u>Join the party</u></div>
+          <div class="slip" style="left:34%;top:128px;rotate:2.5deg;background:#ffd63f">Me!</div>
+          <div class="slip" style="left:52%;top:112px;rotate:-1.5deg;background:#8bdcff">Joining now</div>
+          <div class="slip" style="left:14%;top:196px;rotate:1deg;background:#ffb7a3">Save me a diver</div>
+        </div>
+        <h2>For teams</h2><p>Drop one link in the work chat. Nobody installs anything, and a game takes about 5 to 10 minutes.</p>
+      </div>
+      <div>
+        <div class="scene" aria-hidden="true">
+          <img src="art/hm-kitchen-table.webp" alt="" style="left:0;bottom:-14px;width:264px">
+          <img src="art/hm-teapot.webp" alt="" style="left:74px;bottom:138px;width:66px">
+          <img src="art/hm-bowl-fruit.webp" alt="" style="left:140px;bottom:148px;width:62px">
+          <img src="art/hm-plant-hanging.webp" alt="" style="right:4%;top:0;width:128px">
+        </div>
+        <h2>For friends and family</h2><p>The same games and the same link. Send it to the group, or read the code out on a call.</p>
+      </div>
+    </section>
+
+    <section class="block passes" id="passes">
+      <div class="stub"><h2>Only the host ever needs a pass</h2><p>It removes ads for the whole party. Guests join with the link or the code, as always.</p></div>
+    </section>
+  </main>
+</div>
+
+<footer>
+  <a class="logo" href="#top">TailoredPlay</a>
+  <nav aria-label="Footer"><a href="#games">Games</a><a href="#" data-draft>Help</a><a href="mailto:Tailoredlabs@gmail.com">Contact: Tailoredlabs@gmail.com</a><a href="#" data-draft>Privacy</a><a href="#" data-draft>Terms</a><a href="#" data-draft>Refunds</a></nav>
+  <div class="legal" lang="es"><button>Botón de arrepentimiento</button><button>Botón de baja de servicio</button></div>
+</footer>
+
+<dialog id="panel" aria-labelledby="panel-title">
+  <div><h2 id="panel-title">Your Abyssal Relics party</h2><p>Send this code to your group.</p></div>
+  <div class="ticket-code"><span class="sr">K7M4QD</span><div class="mini-tiles" aria-hidden="true"><span class="tile set">K</span><span class="tile set">7</span><span class="tile set">M</span><span class="tile set">4</span><span class="tile set">Q</span><span class="tile set">D</span></div></div>
+  <div><p style="margin:0 0 18px">Sample code. This draft does not open a real party.</p><div class="row"><button class="btn" id="copy">Copy code</button><button class="btn plain" id="close">Close</button></div></div>
+</dialog>
+
+<script>
+/* Housemates: a room drawn as SVG, furnished with the game's own sprites. */
+function room(box) {
+  const s = (n, x, y, w, h, extra = '') => `<image href="art/hm-${n}.webp" x="${x}" y="${y}" width="${w}" height="${h}" ${extra}/>`;
+  const id = 'r' + Math.random().toString(36).slice(2, 7);
+  return `<svg viewBox="${box}" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="${id}w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a9dcf5"/><stop offset="1" stop-color="#e9f7ff"/></linearGradient>
+    </defs>
+    <path d="M-400-400H2000V1300H-400z" fill="#d9c5a4"/>
+    <path d="M1080-400V300L-400 700V-400z" fill="#5b9cc4"/>
+    <path d="M1080-400V300L2000 926V-400z" fill="#d17c65"/>
+    <path d="M1080-400V300M-400 700L1080 300L2000 926" stroke="#5b3221" stroke-width="13" fill="none"/>
+    <g stroke="#bfa782" stroke-width="3">${[1,2,3,4,5,6].map(i => `<path d="M${1080 - i * 190} ${300 + i * 51}l1400 953"/>`).join('')}</g>
+    <path d="M650 112L900 44V232L650 300z" fill="url(#${id}w)" stroke="#8a5129" stroke-width="13" stroke-linejoin="round"/>
+    <path d="M775 78V266M650 206L900 138" stroke="#8a5129" stroke-width="8"/><circle cx="845" cy="96" r="15" fill="#fff3cf"/>
+    ${s('artwork-landscape', 1215, 120, 220, 152)}${s('clock-wall', 1478, 300, 100, 105)}
+    ${s('lamp-floor', 1060, 90, 112, 336)}
+    ${s('rug-rectangular', 760, 476, 560, 304)}
+    ${s('living-sofa', 585, 268, 450, 311)}
+    ${s('living-coffee-table', 880, 478, 330, 221)}
+    ${s('teapot', 985, 462, 92, 78, 'style="filter:drop-shadow(0 0 12px #49e0c0)"')}${s('books-stack', 1080, 448, 74, 82)}
+    ${s('plant-monstera', 1250, 330, 190, 233, 'style="filter:drop-shadow(0 0 14px #ffe06b)"')}
+    ${s('basket-storage', 1400, 540, 150, 144)}${s('kitchen-chair', 660, 590, 150, 228)}
+  </svg>`;
+}
+
+/* Sands of Time: the game's astrolabe, redrawn so it stays sharp at any size. */
+function astrolabe() {
+  const at = (r, deg) => { const a = (deg - 90) * Math.PI / 180; return [500 + r * Math.cos(a), 500 + r * Math.sin(a)].map(n => n.toFixed(1)).join(' '); };
+  const fan = (r, n, a, b) => Array.from({ length: n }, (_, i) => { const s = 360 / n, d = i * s;
+    return `<path d="M500 500L${at(r * .965, d)}L${at(r, d + s * .25)}L${at(r, d + s * .5)}z" fill="${a}"/><path d="M500 500L${at(r, d + s * .5)}L${at(r, d + s * .75)}L${at(r * .965, d + s)}z" fill="${b}"/>`; }).join('');
+  const ticks = Array.from({ length: 120 }, (_, i) => `<path d="M${at(i % 10 ? 474 : 464, i * 3)}L${at(484, i * 3)}"/>`).join('');
+  const rails = [[-72, '#a874dc', 300], [-36, '#3fd0ae', 330], [0, '#f07a74', 285], [36, '#35b5e8', 335], [72, '#f2c53d', 290], [128, '#e3a0a8', 250], [180, '#d8d2bd', 300], [232, '#a9c77a', 260]]
+    .map(([d, c, p]) => `<g transform="rotate(${d} 500 500)"><path d="M493 60V350M507 60V350" stroke="#e8c469" stroke-width="2"/><path d="M500 60V350" stroke="${c}" stroke-width="6"/><path d="M478 60H522M478 350H522" stroke="#e8c469" stroke-width="7"/><circle cx="500" cy="52" r="9" fill="#d94b45"/>
+      <g transform="translate(500 ${500 - p})"><path d="M0-78L13-26L0 0L-13-26z" fill="#f5f1e4"/><path d="M0-40L21 0L0 58L-21 0z" fill="${c}"/><path d="M0-40L21 0L0 58z" fill="#fff" opacity=".28"/><rect x="-11" y="-11" width="22" height="22" fill="${c}" stroke="#1c2846" stroke-width="5"/></g></g>`).join('');
+  const star = Array.from({ length: 16 }, (_, i) => at(i % 2 ? 24 : i % 4 ? 48 : 66, i * 22.5)).join('L');
+  return `<svg viewBox="0 0 1000 1000" xmlns="http://www.w3.org/2000/svg">
+    <circle cx="500" cy="500" r="492" fill="#10172d" stroke="#e2bd62" stroke-width="5"/>
+    <g stroke="#e2bd62" stroke-width="2">${ticks}</g>
+    <g fill="none" stroke="#b8974b" stroke-width="2"><circle cx="500" cy="500" r="455"/><circle cx="500" cy="500" r="418"/></g>
+    <g class="turn">${fan(368, 40, '#a08e52', '#6d6036')}</g>
+    <g fill="none" stroke="#e8cd86" stroke-width="2" opacity=".6"><circle cx="500" cy="500" r="318"/><circle cx="500" cy="500" r="262"/></g>
+    <g class="turn back">${fan(208, 32, '#dcc98d', '#ad9b62')}</g>
+    ${rails}
+    <circle cx="500" cy="500" r="82" fill="#cdb878" stroke="#f0d27f" stroke-width="5"/><path d="M${star}z" fill="#fffaf0"/>
+  </svg>`;
+}
+
+document.querySelectorAll('[data-room]').forEach(el => el.innerHTML = room(el.dataset.room));
+document.querySelectorAll('[data-astrolabe]').forEach(el => el.innerHTML = astrolabe());
+document.querySelector('.air').innerHTML = '<i></i>'.repeat(25);
+
+/* Taking a box off the shelf. On wide screens the picked box moves to the open spot. */
+const boxes = [...document.querySelectorAll('[data-pick]')];
+function pick(game) {
+  let slot = 0;
+  boxes.forEach((box, i) => {
+    const chosen = box.dataset.pick === game;
+    box.setAttribute('aria-pressed', chosen);
+    box.style.setProperty('--slot', i);
+    box.style.setProperty('--x', chosen ? '480px' : `${2 + 227 * slot++}px`);
+  });
+  document.querySelectorAll('[data-for]').forEach(el => el.classList.toggle('on', el.dataset.for === game));
+}
+boxes.forEach((box, i) => {
+  box.addEventListener('click', () => pick(box.dataset.pick));
+  box.addEventListener('keydown', e => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const next = boxes[(i + step + boxes.length) % boxes.length];
+    next.focus({ preventScroll: true }); pick(next.dataset.pick);
+  });
+});
+pick('abyssal');
+
+/* Tile rack */
+const code = document.getElementById('code'), note = document.getElementById('note');
+const tiles = document.querySelectorAll('.rack .tile');
+function drawTiles() {
+  tiles.forEach((t, i) => {
+    const c = code.value[i] || '';
+    t.textContent = c; t.classList.toggle('set', !!c); t.classList.toggle('next', i === code.value.length);
+  });
+}
+code.addEventListener('input', () => { code.value = code.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); note.textContent = ''; drawTiles(); });
+drawTiles();
+document.querySelector('.join').addEventListener('submit', e => {
+  e.preventDefault();
+  note.textContent = code.value.length < 6 ? 'A code has 6 characters.' : `This is a draft, so ${code.value} does not open a party.`;
+  if (code.value.length < 6) code.focus();
+});
+
+/* Host panel */
+const panel = document.getElementById('panel');
+document.querySelector('[data-host]').addEventListener('click', () => panel.showModal());
+document.getElementById('close').addEventListener('click', () => panel.close());
+panel.addEventListener('click', e => { if (e.target === panel) panel.close(); });
+document.getElementById('copy').addEventListener('click', async e => {
+  try { await navigator.clipboard.writeText('K7M4QD'); e.target.textContent = 'Copied'; }
+  catch { e.target.textContent = 'Copy did not work'; }
+  setTimeout(() => e.target.textContent = 'Copy code', 1800);
+});
+
+/* Header */
+const menu = document.getElementById('menu'), menuBtn = document.querySelector('.menu-btn');
+const setMenu = open => { menu.classList.toggle('open', open); menuBtn.setAttribute('aria-expanded', open); };
+menuBtn.addEventListener('click', () => setMenu(!menu.classList.contains('open')));
+menu.addEventListener('click', e => { if (e.target.closest('a')) setMenu(false); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && menu.classList.contains('open')) { setMenu(false); menuBtn.focus(); } });
+const langs = document.querySelectorAll('.lang button');
+langs.forEach(b => b.addEventListener('click', () => langs.forEach(x => x.setAttribute('aria-pressed', x === b))));
+document.querySelectorAll('[data-draft]').forEach(a => a.addEventListener('click', e => e.preventDefault()));
+</script>
+</body>
+</html>

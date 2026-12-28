@@ -1,86 +1,83 @@
 "use client";
 
 import React, { useState } from "react";
-import { useAuth } from "@/providers/AuthProvider";
+import { useLang } from "@/lib/i18n";
 import { sendEmailCode, verifyEmailCode } from "@/lib/store/platform-store";
+import { useAuth } from "@/providers/AuthProvider";
 
 /** Sign in or create an account with a code sent by email. No password. */
 export function EmailSignIn({ reason }: { reason: string }) {
   const { refreshState } = useAuth();
+  const { t } = useLang();
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [kind, setKind] = useState<"email_change" | "email" | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [hasError, setHasError] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsBusy(true);
-    setError(null);
-    if (!kind) {
-      const result = await sendEmailCode(email.trim());
-      if (result.error) setError(result.error);
-      else setKind(result.kind);
+    setHasError(false);
+    const sent = kind ? null : await sendEmailCode(email.trim());
+    const result =
+      sent ?? (await verifyEmailCode(email.trim(), code.trim(), kind ?? "email"));
+    if (result.error) {
+      console.error("[sign-in]", result.error);
+      setHasError(true);
+    } else if (sent) {
+      setKind(sent.kind);
     } else {
-      const result = await verifyEmailCode(email.trim(), code.trim(), kind);
-      if (result.error) setError(result.error);
-      else await refreshState();
+      await refreshState();
     }
     setIsBusy(false);
   };
 
-  const inputClass =
-    "min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 text-sm text-white focus:border-indigo-500 focus:outline-none";
-
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="rounded-xl border border-indigo-500/30 bg-indigo-950/20 p-4"
-    >
-      <h3 className="text-sm font-bold text-indigo-300">
-        Sign in with your email
-      </h3>
-      <p className="mt-1 text-xs text-slate-400">{reason}</p>
-      <div className="mt-3 space-y-2.5">
+    <form onSubmit={handleSubmit} className="max-w-md rounded-3xl bg-white p-5">
+      <h3 className="text-xl">{t("Sign in with your email", "Entrá con tu correo")}</h3>
+      <p className="mt-1 text-ink-soft">{reason}</p>
+      <div className="mt-4 space-y-3">
         {!kind ? (
           <input
             type="email"
             required
-            aria-label="Email"
+            aria-label={t("Email", "Correo")}
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@example.com"
-            className={inputClass}
+            placeholder={t("you@example.com", "vos@ejemplo.com")}
+            className="field"
           />
         ) : (
           <>
-            <p className="text-xs text-slate-300">
-              We sent a code to <strong>{email}</strong>.
+            <p>
+              {t("We sent a code to", "Enviamos un código a")} <strong>{email}</strong>.
             </p>
             <input
               required
-              aria-label="Code from the email"
+              aria-label={t("Code from the email", "Código del correo")}
               inputMode="numeric"
               autoComplete="one-time-code"
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              placeholder="Code from the email"
-              className={inputClass}
+              className="field"
             />
           </>
         )}
-        {error && (
-          <p role="alert" className="text-xs font-semibold text-rose-300">
-            {error}
+        {hasError && (
+          <p role="alert" className="error-text">
+            {kind
+              ? t("That code did not work. Check it or ask for a new one.", "Ese código no funcionó. Revisalo o pedí uno nuevo.")
+              : t("We could not send the code. Check the address and try again in a minute.", "No pudimos enviar el código. Revisá la dirección y probá en un minuto.")}
           </p>
         )}
-        <button
-          type="submit"
-          disabled={isBusy}
-          className="min-h-11 w-full rounded-xl bg-indigo-600 px-4 text-xs font-bold text-white transition hover:bg-indigo-500 disabled:opacity-50"
-        >
-          {isBusy ? "One moment..." : kind ? "Sign in" : "Send me a code"}
+        <button type="submit" disabled={isBusy} className="btn btn-play w-full">
+          {isBusy
+            ? t("One moment...", "Un momento...")
+            : kind
+              ? t("Sign in", "Entrar")
+              : t("Send me a code", "Enviarme un código")}
         </button>
         {kind && (
           <button
@@ -88,11 +85,11 @@ export function EmailSignIn({ reason }: { reason: string }) {
             onClick={() => {
               setKind(null);
               setCode("");
-              setError(null);
+              setHasError(false);
             }}
-            className="min-h-11 w-full text-xs text-slate-400 underline hover:text-slate-200"
+            className="link min-h-11 w-full"
           >
-            Use another email or send a new code
+            {t("Use another email or send a new code", "Usar otro correo o enviar un código nuevo")}
           </button>
         )}
       </div>

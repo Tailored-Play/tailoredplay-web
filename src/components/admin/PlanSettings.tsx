@@ -58,19 +58,19 @@ export function PlanSettings({
   return (
     <form
       onSubmit={handleSave}
-      className="rounded-3xl border border-slate-800 bg-slate-900/90 p-6"
+      className="card"
     >
-      <h2 className="text-base font-bold text-white">Passes on sale</h2>
-      <p className="mt-1 text-xs text-slate-400">
+      <h2 className="text-2xl">Passes on sale</h2>
+      <p className="mt-1 text-ink-soft">
         Each pass is one payment in pesos through Mercado Pago, with no renewal.
       </p>
       <div className="mt-4 space-y-3">
         {PLANS.map((plan) => (
           <fieldset
             key={plan.price}
-            className="rounded-2xl border border-slate-800 bg-slate-950/70 p-4 text-xs text-slate-300"
+            className="rounded-2xl bg-mist p-4"
           >
-            <legend className="px-1 text-sm font-bold text-white">
+            <legend className="float-left w-full text-lg font-bold">
               {plan.title}
             </legend>
             <label className="flex min-h-11 items-center gap-2">
@@ -78,7 +78,7 @@ export function PlanSettings({
                 type="checkbox"
                 checked={values[plan.onSale]}
                 onChange={(e) => change({ [plan.onSale]: e.target.checked })}
-                className="h-5 w-5 accent-amber-400"
+                className="h-5 w-5 accent-play"
               />
               On sale
             </label>
@@ -91,7 +91,7 @@ export function PlanSettings({
                 step={1}
                 value={values[plan.price] || ""}
                 onChange={(e) => change({ [plan.price]: Number(e.target.value) })}
-                className="mt-1 min-h-11 w-full rounded-xl border border-slate-700 bg-slate-900 px-3 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                className="field mt-1 font-normal"
               />
             </label>
             <label className="mt-1 flex min-h-11 items-center gap-2">
@@ -99,7 +99,7 @@ export function PlanSettings({
                 type="checkbox"
                 checked={values[plan.rewards]}
                 onChange={(e) => change({ [plan.rewards]: e.target.checked })}
-                className="h-5 w-5 accent-amber-400"
+                className="h-5 w-5 accent-play"
               />
               Gives in-game rewards without watching an ad
             </label>
@@ -109,12 +109,12 @@ export function PlanSettings({
       <button
         type="submit"
         disabled={Object.keys(draft).length === 0}
-        className="mt-4 min-h-11 w-full rounded-xl bg-indigo-600 px-4 text-xs font-bold text-white hover:bg-indigo-500 disabled:opacity-50"
+        className="btn btn-play mt-4"
       >
         Save passes
       </button>
       {message && (
-        <p role="status" className="mt-2 text-xs font-semibold text-slate-200">
+        <p role="status" className="mt-2 font-semibold">
           {message}
         </p>
       )}

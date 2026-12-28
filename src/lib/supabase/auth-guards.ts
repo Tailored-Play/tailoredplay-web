@@ -28,6 +28,10 @@ export function isAllowedBuildFileName(fileName: string): boolean {
   return ALLOWED_BUILD_FILE_REGEX.test(fileName);
 }
 
+/** Game pictures. The admin page turns every picture into a WebP with this name. */
+export const isAllowedImageName = (fileName: string) =>
+  /^image-[0-9-]{1,40}\.webp$/.test(fileName);
+
 /**
  * Server-side admin check for API routes and Server Components.
  * - When Supabase is configured: verifies authenticated session + profiles.role === 'admin'.
