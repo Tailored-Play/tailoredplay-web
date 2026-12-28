@@ -23,6 +23,7 @@ Other agents share this checkout, so test a private copy, not `web/` itself.
 | `fake-supabase.js` | fake backend on port 3056 that counts requests (`GET /count`). Applies no RLS, so it proves nothing about security |
 | `highlight.js` | the highlighted game moves through the tabs, waits after a click, can be stopped, and the dark theme follows the device or the visitor. Sample games on port 3001 |
 | `showcase.js` | tabs, favorites, the finder, queues, random games, the two-player minimum, the mute reminder and a party that plays a queue. Local build with `NEXT_PUBLIC_SAMPLE_GAMES=true` on port 3001, or with `SUPA=http://localhost:3056 BASE=http://localhost:3068` against `test-supabase.mjs` (it adds ten games there) |
+| `party-size.js` | the host's party size slider: games it hides, games for an even number of players, and what is remembered. Sample games on port 3001 |
 | `ads.js` | with a fake Google script: no contact while ads are off, one request per break, the game always continues. Build with `NEXT_PUBLIC_GOOGLE_ADSENSE_CLIENT_ID=ca-pub-test` |
 | `test-realtime.mjs` | live-channel part of `test-supabase.mjs`; `POST /net` loses messages or cuts a player off |
 | `two-devices.js` | host and guest in separate browsers: lost messages, dropped connection, reload, full round. Same setup as `passes-flow.js`, plus the Abyssal Relics build |

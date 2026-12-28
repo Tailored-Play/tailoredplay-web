@@ -1,9 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import { Dices, MicOff } from "lucide-react";
 import { GameFacts, GamePicture } from "@/components/games/GameCard";
 import { PartyQueue } from "@/components/party/PartyQueue";
-import { gameText, MIN_PLAYERS } from "@/lib/games";
+import { gameText, MIN_PLAYERS, sizeProblem } from "@/lib/games";
 import { useLang } from "@/lib/i18n";
 import { Game } from "@/types/database";
 
@@ -15,6 +16,7 @@ export function PartyLobby({
   playedIds,
   isHost,
   playerCount,
+  partySize,
   isStarting,
   onChoose,
   onStart,
@@ -27,6 +29,8 @@ export function PartyLobby({
   playedIds: Set<string>;
   isHost: boolean;
   playerCount: number;
+  /** How many the host expects, once they said it. Games that do not fit step aside. */
+  partySize: number | null;
   isStarting: boolean;
   onChoose: (game: Game) => void;
   onStart: (game: Game) => void;
@@ -34,7 +38,9 @@ export function PartyLobby({
   onRandom: () => void;
 }) {
   const { lang, t } = useLang();
-  const game = chosen ?? games[0];
+  const [showsAll, setShowsAll] = useState(false);
+  const fitsParty = (g: Game) => partySize === null || sizeProblem(g, partySize) === null;
+  const game = chosen ?? games.find(fitsParty) ?? games[0];
   if (!game) {
     return (
       <p className="card">
@@ -45,13 +51,37 @@ export function PartyLobby({
 
   const text = gameText(game, lang);
   // Games with room for everyone go first
-  const hasRoom = (g: Game) => g.min_players <= playerCount && playerCount <= g.max_players;
-  const others = games
+  const canPlayNow = (g: Game) => sizeProblem(g, playerCount) === null;
+  const rest = games
     .filter((g) => g.id !== game.id)
-    .sort((a, b) => Number(hasRoom(b)) - Number(hasRoom(a)));
-  const isTooMany = playerCount > game.max_players;
+    .sort((a, b) => Number(canPlayNow(b)) - Number(canPlayNow(a)));
+  const fitting = rest.filter(fitsParty);
+  const hiddenCount = rest.length - fitting.length;
+  const others = showsAll ? [...fitting, ...rest.filter((g) => !fitsParty(g))] : fitting;
+
+  const problem = sizeProblem(game, playerCount);
   const needed = Math.max(MIN_PLAYERS, game.min_players);
-  const isTooFew = playerCount < needed;
+  const problemText = !fitsParty(game)
+    ? t(
+        `This game does not work for ${partySize} players. Choose another one or change the party size.`,
+        `Este juego no sirve para ${partySize} jugadores. Elegí otro o cambiá el tamaño de la fiesta.`
+      )
+    : problem === "many"
+      ? t(
+          `You are ${playerCount}, and this game is for up to ${game.max_players}.`,
+          `Son ${playerCount}, y este juego es para ${game.max_players} como máximo.`
+        )
+      : problem === "few"
+        ? t(
+            `This game needs at least ${needed} players. Send the invite link to start.`,
+            `Este juego necesita al menos ${needed} jugadores. Mandá la invitación para empezar.`
+          )
+        : problem === "odd"
+          ? t(
+              `You are ${playerCount}, and this game needs an even number of players.`,
+              `Son ${playerCount}, y este juego necesita un número par de jugadores.`
+            )
+          : null;
 
   return (
     <div className="space-y-8">
@@ -79,7 +109,7 @@ export function PartyLobby({
           {isHost ? (
             <button
               type="button"
-              disabled={isTooMany || isTooFew || isStarting}
+              disabled={problem !== null || isStarting}
               onClick={() => onStart(game)}
               className="btn btn-play btn-big"
             >
@@ -90,18 +120,8 @@ export function PartyLobby({
               {t("The host starts the game.", "Quien organiza inicia el juego.")}
             </p>
           )}
-          {(isTooMany || isTooFew) && (
-            <p className="font-semibold text-alert md:col-span-2">
-              {isTooMany
-                ? t(
-                    `You are ${playerCount}, and this game is for up to ${game.max_players}.`,
-                    `Son ${playerCount}, y este juego es para ${game.max_players} como máximo.`
-                  )
-                : t(
-                    `This game needs at least ${needed} players. Send the invite link to start.`,
-                    `Este juego necesita al menos ${needed} jugadores. Mandá la invitación para empezar.`
-                  )}
-            </p>
+          {problemText && (
+            <p className="font-semibold text-alert md:col-span-2">{problemText}</p>
           )}
         </div>
         {text.steps.length > 0 && (
@@ -129,13 +149,13 @@ export function PartyLobby({
         />
       )}
 
-      {others.length > 0 && (
+      {rest.length > 0 && (
         <section aria-labelledby="others-title">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="others-title" className="text-2xl">
               {isHost ? t("Or play something else", "O jueguen otra cosa") : t("Other games", "Otros juegos")}
             </h2>
-            {isHost && others.length > 1 && (
+            {isHost && fitting.length > 0 && (
               <button type="button" onClick={onRandom} className="btn">
                 <Dices className="h-5 w-5" aria-hidden="true" />
                 {t("Random game", "Juego al azar")}
@@ -179,6 +199,21 @@ export function PartyLobby({
               </li>
             ))}
           </ul>
+          {hiddenCount > 0 && (
+            <div className="mt-4 flex flex-wrap items-center gap-x-4">
+              <p className="text-ink-soft">
+                {hiddenCount === 1
+                  ? t(`1 game does not work for ${partySize} players.`, `1 juego no sirve para ${partySize} jugadores.`)
+                  : t(
+                      `${hiddenCount} games do not work for ${partySize} players.`,
+                      `${hiddenCount} juegos no sirven para ${partySize} jugadores.`
+                    )}
+              </p>
+              <button type="button" aria-expanded={showsAll} onClick={() => setShowsAll((v) => !v)} className="link min-h-11">
+                {showsAll ? t("Hide them", "Ocultarlos") : t("Show them anyway", "Mostrarlos igual")}
+              </button>
+            </div>
+          )}
         </section>
       )}
     </div>

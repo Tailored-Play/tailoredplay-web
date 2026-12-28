@@ -14,7 +14,7 @@ const FULL = {
   slug: "deep-cards", title: "Deep Cards", tagline: "Go deep.", description: "A dive.",
   how_to_play: ["Play a card.", "Come back."],
   es: { tagline: "Bien hondo.", description: "Un buceo.", how_to_play: ["Jugá una carta.", "Volvé."] },
-  tags: ["cards"], min_players: 3, max_players: 6, ideal_duration_mins: 20, min_age: 12,
+  tags: ["cards"], min_players: 4, max_players: 6, even_players: true, ideal_duration_mins: 20, min_age: 12,
   best_age_from: 25, best_age_to: 60, experience: 2, play_style: "teams", needs_mute: true,
   chat_rules: [{ moment: "tutorial", limit: "free" }, { moment: "after_tutorial", limit: "words", words: 1 }],
   accent_color: "#123abc", cover: "cover.png", pictures: ["a.jpg", "b.webp"],

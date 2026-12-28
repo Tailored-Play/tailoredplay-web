@@ -70,7 +70,7 @@ const BUILD = ["loader.js", "framework.js.br", "wasm.br", "data.br"];
     for (const name of build) zip.file(`pack/Build/Loader.${name}`, name);
     return { name: "pack.zip", mimeType: "application/zip", buffer: await zip.generateAsync({ type: "nodebuffer" }) };
   };
-  const status = page.getByRole("status");
+  const status = page.getByRole("main").getByRole("status");
   const load = async (file) => page.getByLabel("Load a game pack").setInputFiles(file);
   const save = async (title) => {
     await page.getByRole("button", { name: "Save game" }).click();

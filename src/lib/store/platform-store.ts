@@ -592,6 +592,8 @@ export async function saveGame(
     // Tags live in their own table
     const { tags, ...columns } = game;
     // A database update must name something, also when only the tags change
+    // A database without migration 008 lacks this column, and "no" is its default
+    if (!game.id && !columns.even_players) delete columns.even_players;
     const table = supabase.from("games");
     const hasColumns = Object.keys(columns).some((key) => key !== "id");
     const { data, error } = !game.id

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { playerRange } from "@/lib/games";
+import { playersText } from "@/lib/games";
 import { useLang } from "@/lib/i18n";
 import { generateAvatarUrl } from "@/lib/identity";
 import { Game, PartyMember, ScoreEntry } from "@/types/database";
@@ -107,8 +107,8 @@ export function Standings({
       {isHost && game && !canReplay && (
         <p className="mt-3 font-semibold text-alert">
           {t(
-            `${game.title} is for ${playerRange(game)} players. Invite someone or choose another game.`,
-            `${game.title} es para ${playerRange(game)} jugadores. Invitá a alguien o elegí otro juego.`
+            `${game.title} is for ${playersText(game, "en")}. Invite someone or choose another game.`,
+            `${game.title} es para ${playersText(game, "es")}. Invitá a alguien o elegí otro juego.`
           )}
         </p>
       )}

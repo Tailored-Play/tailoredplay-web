@@ -92,6 +92,8 @@ export interface Game {
   thumbnail_url: string;
   min_players: number;
   max_players: number;
+  /** Played in pairs or two equal teams. False in a database without migration 008. */
+  even_players: boolean;
   ideal_duration_mins: number;
   /** Youngest age it suits. */
   min_age: number;

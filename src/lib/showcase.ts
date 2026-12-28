@@ -1,3 +1,4 @@
+import { sizeProblem } from "@/lib/games";
 import { Game, PlayStyle } from "@/types/database";
 
 /** The rows, the finder and queues stay hidden until this many games can be played. */
@@ -40,8 +41,10 @@ export const ANY_GROUP: Group = {
   tags: null,
 };
 
+/** The biggest party a host can choose. */
+export const MAX_PARTY = 24;
 /** The stops of the sliders. Ages go by stage of life, and the last one is open. */
-export const PLAYER_STOPS = [2, 3, 4, 5, 6, 7, 8, 10, 12, 16, 24];
+export const PLAYER_STOPS = Array.from({ length: MAX_PARTY - 1 }, (_, i) => i + 2);
 export const MINUTE_STOPS = [10, 15, 20, 30, 45, 60, 75, 90, 120, 180];
 export const AGE_STOPS = [6, 10, 13, 18, 25, 35, 45, 55, 65, 75];
 export const OLDEST = 99;
@@ -78,7 +81,7 @@ const tagMatch = (game: Game, group: Group) =>
 
 export const fitsGroup = (game: Game, group: Group) =>
   (!group.players ||
-    (game.min_players <= group.players && group.players <= game.max_players)) &&
+    sizeProblem(game, group.players) === null) &&
   // Suitable for the youngest, and at least part of the group knows its world
   (!group.ages || (game.min_age <= group.ages[0] && ageMatch(game, group.ages) > 0)) &&
   (!group.minutes || game.ideal_duration_mins <= group.minutes) &&

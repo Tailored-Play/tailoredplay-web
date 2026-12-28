@@ -1,12 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Slider } from "@/components/games/Slider";
 import { NameForm } from "@/components/account/NameForm";
 import { useLang } from "@/lib/i18n";
 import { generateAvatarUrl } from "@/lib/identity";
+import { MAX_PARTY } from "@/lib/showcase";
 import { Party, PartyMember } from "@/types/database";
 
-const SIZES = [2, 4, 6, 8, 12, 16, 24];
+/** While the thumb moves, only the number on screen changes. */
+const SAVE_DELAY_MS = 500;
 
 export function PlayerList({
   party,
@@ -21,11 +24,24 @@ export function PlayerList({
   currentUserId: string;
   isHost: boolean;
   onNameSaved: () => void;
-  onChangeSize: (size: number) => void;
+  onChangeSize: (size: number) => Promise<void>;
 }) {
   const { t } = useLang();
   const [isRenaming, setIsRenaming] = useState(false);
-  const sizes = SIZES.filter((n) => n >= members.length || n === party.target_players);
+  const [draft, setDraft] = useState<number | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const size = draft ?? party.target_players;
+  const changeSize = ([next]: number[]) => {
+    // There is always room for the people who are already here
+    const allowed = Math.max(next, members.length);
+    setDraft(allowed);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(async () => {
+      await onChangeSize(allowed);
+      setDraft(null);
+    }, SAVE_DELAY_MS);
+  };
 
   return (
     <section aria-labelledby="players-title" className="rounded-3xl bg-surface p-4">
@@ -75,25 +91,21 @@ export function PlayerList({
         </div>
       )}
       {isHost && (
-        <label className="mt-2 flex items-center justify-between gap-3">
-          {t("Room for", "Lugar para")}
-          <select
-            value={party.target_players}
-            onChange={(e) => onChangeSize(Number(e.target.value))}
-            className="field w-auto!"
-          >
-            {!sizes.includes(party.target_players) && (
-              <option value={party.target_players}>
-                {party.target_players} {t("players", "jugadores")}
-              </option>
-            )}
-            {sizes.map((n) => (
-              <option key={n} value={n}>
-                {n} {t("players", "jugadores")}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="mt-2">
+          <Slider
+            label={t("Party size", "Tamaño de la fiesta")}
+            text={String(size)}
+            min={2}
+            max={Math.max(MAX_PARTY, party.target_players)}
+            values={[size]}
+            names={[[t("Party size", "Tamaño de la fiesta"), `${size} ${t("players", "jugadores")}`]]}
+            onChange={changeSize}
+            track="bg-line"
+          />
+          <p className="text-sm text-ink-soft">
+            {t("Also hides the games that do not work for that many.", "También oculta los juegos que no sirven para esa cantidad.")}
+          </p>
+        </div>
       )}
     </section>
   );

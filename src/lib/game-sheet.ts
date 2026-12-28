@@ -67,6 +67,7 @@ export const NEW_GAME: GameFields = {
   screenshots: [],
   min_players: 2,
   max_players: 8,
+  even_players: false,
   ideal_duration_mins: 15,
   min_age: 10,
   experience: 1,
@@ -148,6 +149,7 @@ const FIELD_CHECKS: Record<keyof GameFields, Check> = {
       : "must be a list of up to 12 plain addresses that start with https:// or /",
   min_players: whole(MIN_PLAYERS, 100),
   max_players: whole(MIN_PLAYERS, 100),
+  even_players: yesNo,
   ideal_duration_mins: whole(1, 600),
   min_age: whole(3, 18),
   experience: whole(1, 3),
@@ -256,6 +258,9 @@ export function checkGame(game: GameFields, knownTags?: string[]): string[] {
   const fields = Object.fromEntries(GAME_FIELDS.map((key) => [key, game[key]]));
   const problems = checkFields(fields, knownTags);
   if (game.max_players < game.min_players) problems.push("max_players must be at least min_players");
+  if (game.even_players && (game.min_players % 2 || game.max_players % 2)) {
+    problems.push("min_players and max_players must be even when even_players is true");
+  }
   if (game.best_age_to < game.best_age_from) problems.push("best_age_to must be at least best_age_from");
   return problems;
 }
@@ -367,6 +372,7 @@ export function toSheet(game: GameFields): Record<string, unknown> {
     tags: game.tags,
     min_players: game.min_players,
     max_players: game.max_players,
+    even_players: game.even_players,
     ideal_duration_mins: game.ideal_duration_mins,
     min_age: game.min_age,
     best_age_from: game.best_age_from,

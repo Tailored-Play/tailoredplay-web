@@ -35,6 +35,7 @@ const FIELD_NAMES: Record<keyof GameFields, string> = {
   screenshots: "Pictures",
   min_players: "Fewest players",
   max_players: "Most players",
+  even_players: "Even number of players",
   ideal_duration_mins: "Minutes",
   min_age: "Youngest age allowed",
   experience: "Experience needed",
@@ -403,6 +404,13 @@ export function GameForm({
           options={PLAY_STYLES}
           onChange={(play_style) => change({ play_style })}
         />
+        <div className="sm:col-span-2 lg:col-span-4">
+          <Check
+            label="Only for an even number of players (pairs or two equal teams)"
+            checked={draft.even_players}
+            onChange={(even_players) => change({ even_players })}
+          />
+        </div>
       </section>
 
       <ChatRulesEditor

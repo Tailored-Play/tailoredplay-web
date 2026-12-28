@@ -3,17 +3,17 @@
 import Link from "next/link";
 import { Clock, Users } from "lucide-react";
 import { FavoriteButton } from "@/components/games/FavoriteButton";
-import { gameText, playerRange } from "@/lib/games";
+import { gameText, playersText } from "@/lib/games";
 import { useLang } from "@/lib/i18n";
 import { Game } from "@/types/database";
 
 export function GameFacts({ game }: { game: Game }) {
-  const { t } = useLang();
+  const { lang } = useLang();
   return (
     <p className="flex flex-wrap gap-x-4 gap-y-1 text-[0.9375rem] font-semibold">
       <span className="inline-flex items-center gap-1.5">
         <Users className="h-4 w-4" aria-hidden="true" />
-        {playerRange(game)} {t("players", "jugadores")}
+        {playersText(game, lang)}
       </span>
       <span className="inline-flex items-center gap-1.5">
         <Clock className="h-4 w-4" aria-hidden="true" />

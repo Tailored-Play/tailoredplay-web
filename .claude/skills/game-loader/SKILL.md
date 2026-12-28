@@ -35,6 +35,7 @@ A sheet can be short: `slug` plus what changes. What it leaves out stays as it i
 | `es` | `tagline`, `description` and `how_to_play` in Spanish, with "vos" |
 | `tags` | slugs from the `tags` command. New tags are made by an admin |
 | `min_players`, `max_players` | the minimum is never below 2 |
+| `even_players` | true when 3 or 5 people cannot play it (pairs, two equal teams). Then the two numbers above are even |
 | `ideal_duration_mins` | a normal match, 1 to 600 |
 | `min_age` | youngest age it suits, 3 to 18 |
 | `best_age_from`, `best_age_to` | the generation that feels at home with it, 3 to 99 |

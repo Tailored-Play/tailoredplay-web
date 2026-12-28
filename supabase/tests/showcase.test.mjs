@@ -109,3 +109,15 @@ test("players cannot change who a game is for", async () => {
   const { rows } = await db.query("select distinct min_age from games");
   assert.deepEqual(rows, [{ min_age: 10 }]);
 });
+
+test("a game for even numbers has even limits", async () => {
+  await assert.rejects(
+    db.query(`update games set even_players = true, min_players = 3 where id = '${RELICS}'`),
+    /games_even_players_check/
+  );
+  await assert.rejects(
+    db.query(`update games set even_players = true, max_players = 7 where id = '${RELICS}'`),
+    /games_even_players_check/
+  );
+  await db.query(`update games set even_players = true, min_players = 4, max_players = 8 where id = '${RELICS}'`);
+});

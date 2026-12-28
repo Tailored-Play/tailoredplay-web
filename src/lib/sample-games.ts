@@ -129,6 +129,7 @@ const TAGS: Record<string, string[]> = {
   housemates: ["board", "relaxed", "deduce", "icebreaker"],
   sands: ["cards", "tense", "push-your-luck", "quick-break"],
 };
+const EVEN_ONLY = ["cable-car-chaos"];
 const NEED_MUTE = ["signal-lost", "after-hours"];
 
 const makeSamples = (): Game[] => [
@@ -169,6 +170,7 @@ const makeSamples = (): Game[] => [
     best_age_from: BEST_AGES[g.slug]?.[0] ?? g.age,
     best_age_to: BEST_AGES[g.slug]?.[1] ?? 99,
     tags: TAGS[g.slug] ?? [],
+    even_players: EVEN_ONLY.includes(g.slug),
     needs_mute: NEED_MUTE.includes(g.slug),
     sync_type: "multiplayer_ngo",
     // Every sample starts Abyssal Relics, so a whole queue can be tried

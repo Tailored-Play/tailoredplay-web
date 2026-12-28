@@ -17,6 +17,7 @@ const GAME_DEFAULTS = {
   play_style: "competitive" as const,
   best_age_from: 10,
   best_age_to: 99,
+  even_players: false,
   needs_mute: false,
   chat_rules: [] as ChatRule[],
   tags: [] as string[],
@@ -57,6 +58,7 @@ export const SEED_GAMES: Game[] = [
     play_style: "competitive",
     best_age_from: 10,
     best_age_to: 99,
+    even_players: false,
     needs_mute: false,
     chat_rules: [],
     tags: [],
@@ -127,7 +129,20 @@ export function gameText(game: Game, lang: Lang) {
   };
 }
 
-export const playerRange = (game: Game) =>
-  game.min_players === game.max_players
-    ? `${game.max_players}`
-    : `${game.min_players}–${game.max_players}`;
+/** "4–8 players, even number", to show next to a game. */
+export function playersText(game: Game, lang: Lang) {
+  const range =
+    game.min_players === game.max_players
+      ? `${game.max_players}`
+      : `${game.min_players}–${game.max_players}`;
+  return lang === "es"
+    ? `${range} jugadores${game.even_players ? ", número par" : ""}`
+    : `${range} players${game.even_players ? ", even number" : ""}`;
+}
+
+/** Why this many people cannot play the game, or null when they can. */
+export function sizeProblem(game: Game, players: number): "few" | "many" | "odd" | null {
+  if (players < Math.max(MIN_PLAYERS, game.min_players)) return "few";
+  if (players > game.max_players) return "many";
+  return game.even_players && players % 2 === 1 ? "odd" : null;
+}

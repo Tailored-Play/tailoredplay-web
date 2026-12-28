@@ -41,8 +41,9 @@ import { UnityGameCanvas } from "@/components/unity/UnityGameCanvas";
 import { WebBannerAdSlot } from "@/components/ads/AdOverlayController";
 import { HostUpgradeModal } from "@/components/ads/HostUpgradeModal";
 import { useLang } from "@/lib/i18n";
-import { MIN_PLAYERS } from "@/lib/games";
+import { MIN_PLAYERS, sizeProblem } from "@/lib/games";
 import { ANY_GROUP, gamesForGroup, nextInQueue, pickRandom } from "@/lib/showcase";
+import { useGroup } from "@/lib/use-group";
 import { useShelf } from "@/lib/use-shelf";
 
 export default function PartyRoomPage() {
@@ -65,6 +66,7 @@ export default function PartyRoomPage() {
   const [isStarting, setIsStarting] = useState(false);
   const [mutedRound, setMutedRound] = useState<number | null>(null);
   const shelf = useShelf();
+  const { group, setGroup } = useGroup();
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
 
   const loadPartyData = useCallback(async () => {
@@ -293,15 +295,16 @@ export default function PartyRoomPage() {
   };
 
   const playerCount = activeMembers.length;
-  /** Never a game for one, and never more people than it takes. */
+  /** Never a game for one, never more people than it takes, never a pair without its half. */
   const hasRightSize = (game: Game | null) =>
-    game !== null &&
-    playerCount >= Math.max(MIN_PLAYERS, game.min_players) &&
-    playerCount <= game.max_players;
+    game !== null && sizeProblem(game, playerCount) === null;
+  // A new party has room for eight because nobody has said how many are coming. The size
+  // counts once the host chooses it, here or in the finder, which remember the same number.
+  const partySize = isHost && group.players === party?.target_players ? group.players : null;
 
   const handleRandomGame = async () => {
     // Someone alone in the lobby is still waiting for the others
-    const players = Math.max(MIN_PLAYERS, playerCount);
+    const players = partySize ?? Math.max(MIN_PLAYERS, playerCount);
     const fitting = gamesForGroup(playableGames, { ...ANY_GROUP, players });
     const game = pickRandom(fitting, shelf, [party?.current_game_id ?? playableGames[0]?.id]);
     if (game) await changeParty({ current_game_id: game.id });
@@ -547,6 +550,7 @@ export default function PartyRoomPage() {
                 onRandom={handleRandomGame}
                 isHost={isHost}
                 playerCount={playerCount}
+                partySize={partySize}
                 isStarting={isStarting}
                 onChoose={(game) => changeParty({ current_game_id: game.id })}
                 onStart={handleStartGame}
@@ -561,7 +565,10 @@ export default function PartyRoomPage() {
               currentUserId={profile.id}
               isHost={isHost}
               onNameSaved={handleNameSaved}
-              onChangeSize={(size) => changeParty({ target_players: size })}
+              onChangeSize={(size) => {
+                setGroup({ ...group, players: size });
+                return changeParty({ target_players: size });
+              }}
             />
             <VoiceVideoBar
               party={party}
