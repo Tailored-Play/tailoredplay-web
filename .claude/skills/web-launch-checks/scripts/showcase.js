@@ -18,6 +18,8 @@ const sql = async (text) =>
     await sql(`insert into games (slug, title, is_published, min_players, max_players, ideal_duration_mins, min_age, experience, r2_base_url)
       select 'check-' || n, 'Check ' || n, true, 2, 4 + n, 4 + n * 3, 6 + n % 3 * 6, 1 + n % 3, '/builds/none' from generate_series(1, 10) n
       on conflict (slug) do update set is_published = true`);
+    await sql(`insert into game_tag_links select g.id, t.id from games g, game_tags t
+      where g.slug like 'check-%' and t.slug = case when g.min_age = 6 then 'funny' else 'tense' end on conflict do nothing`);
   }
   const browser = await chromium.launch({ channel: process.env.CHANNEL ?? "chrome", headless: true });
   const visit = async (size, viewport, locale) => {
@@ -103,6 +105,20 @@ const sql = async (text) =>
     );
     await page.reload();
     ok("the search is still there after a reload", (await slide("Players", "Jugadores", "ArrowRight", 0)) === "5");
+
+    // Tags: a game needs one of the chosen ones
+    const all = await cards.count();
+    await page.getByRole("button", { name: t("Any kind of game", "Cualquier tipo de juego") }).click();
+    const tag = (en, spanish) => page.getByRole("button", { name: t(en, spanish), exact: true });
+    await tag("Tense", "Tenso").click();
+    const tense = await cards.count();
+    ok("a tag leaves fewer games", tense > 0 && tense < all, `${tense} of ${all}`);
+    await inspect("tags");
+    await tag("Funny", "Divertido").first().click();
+    ok("a second tag adds games", (await cards.count()) > tense);
+    await tag("Tense", "Tenso").last().click();
+    await tag("Funny", "Divertido").last().click();
+    ok("no tags shows them all again", (await cards.count()) === all);
 
     // A queue, and changes to it
     const panel = page.locator("section[aria-labelledby=queue-title]");

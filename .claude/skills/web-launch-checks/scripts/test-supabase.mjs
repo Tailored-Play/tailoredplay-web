@@ -176,9 +176,13 @@ async function rest(req, url, body) {
     const profile = select.includes("profile:profiles(*)")
       ? ` || jsonb_build_object('profile', (select to_jsonb(p) from profiles p where p.id = t.user_id))`
       : "";
+    const tags = select.includes("game_tag_links(game_tags(slug))")
+      ? ` || jsonb_build_object('game_tag_links', coalesce((select jsonb_agg(jsonb_build_object('game_tags', jsonb_build_object('slug', g.slug)))
+          from game_tag_links l join game_tags g on g.id = l.tag_id where l.game_id = t.id), '[]'))`
+      : "";
     const rows = await query(
       req,
-      `select to_jsonb(t)${uses}${profile} r from ${id(table)} t${filter}`,
+      `select to_jsonb(t)${uses}${profile}${tags} r from ${id(table)} t${filter}`,
       params
     );
     return rows.map((x) => x.r);

@@ -28,6 +28,8 @@ export interface Group {
   /** 1: some never play, 2: everyone plays a bit, 3: plays often. */
   experience: number | null;
   style: PlayStyle | null;
+  /** Slugs. A game needs at least one of them. */
+  tags: string[] | null;
 }
 export const ANY_GROUP: Group = {
   players: null,
@@ -35,6 +37,7 @@ export const ANY_GROUP: Group = {
   minutes: null,
   experience: null,
   style: null,
+  tags: null,
 };
 
 /** The stops of the sliders. Ages go by stage of life, and the last one is open. */
@@ -48,6 +51,9 @@ export function toGroup(saved: unknown): Group {
   const g = (saved ?? {}) as Partial<Record<keyof Group, unknown>>;
   const number = (value: unknown) =>
     typeof value === "number" && Number.isFinite(value) ? value : null;
+  const tags = Array.isArray(g.tags)
+    ? g.tags.filter((tag): tag is string => typeof tag === "string").slice(0, 12)
+    : [];
   const ages = Array.isArray(g.ages) ? g.ages.map(number) : [];
   return {
     players: number(g.players),
@@ -55,6 +61,7 @@ export function toGroup(saved: unknown): Group {
     minutes: number(g.minutes),
     experience: number(g.experience),
     style: (["competitive", "cooperative", "teams"] as const).find((s) => s === g.style) ?? null,
+    tags: tags.length ? tags : null,
   };
 }
 
@@ -66,6 +73,9 @@ export function ageMatch(game: Game, ages: Group["ages"]) {
   return Math.max(0, shared) / (ages[1] - ages[0] + 1);
 }
 
+const tagMatch = (game: Game, group: Group) =>
+  group.tags?.filter((tag) => game.tags.includes(tag)).length ?? 0;
+
 export const fitsGroup = (game: Game, group: Group) =>
   (!group.players ||
     (game.min_players <= group.players && group.players <= game.max_players)) &&
@@ -73,13 +83,22 @@ export const fitsGroup = (game: Game, group: Group) =>
   (!group.ages || (game.min_age <= group.ages[0] && ageMatch(game, group.ages) > 0)) &&
   (!group.minutes || game.ideal_duration_mins <= group.minutes) &&
   (!group.experience || game.experience <= group.experience) &&
-  (!group.style || game.play_style === group.style);
+  (!group.style || game.play_style === group.style) &&
+  (!group.tags || tagMatch(game, group) > 0);
 
-/** The games that fit, the ones closest to the group's ages first. */
-export const gamesForGroup = (games: Game[], group: Group) =>
-  games
+/** The games that fit: most of the chosen tags first, then closest to the group's ages. */
+export function gamesForGroup(games: Game[], saved: Group) {
+  // A saved search can name a tag that no game uses any more
+  const tags = saved.tags?.filter((tag) => games.some((game) => game.tags.includes(tag)));
+  const group = { ...saved, tags: tags?.length ? tags : null };
+  return games
     .filter((game) => fitsGroup(game, group))
-    .sort((a, b) => ageMatch(b, group.ages) - ageMatch(a, group.ages));
+    .sort(
+      (a, b) =>
+        tagMatch(b, group) - tagMatch(a, group) ||
+        ageMatch(b, group.ages) - ageMatch(a, group.ages)
+    );
+}
 
 export const queueMinutes = (games: Game[]) =>
   games.reduce((sum, g) => sum + g.ideal_duration_mins, 0) +

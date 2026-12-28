@@ -7,12 +7,16 @@ import { useHostParty } from "@/components/home/PartyDoor";
 import { gameText } from "@/lib/games";
 import { useLang } from "@/lib/i18n";
 import { useGames } from "@/lib/use-games";
+import { useTags } from "@/lib/use-tags";
 
 export function GamePage({ slug }: { slug: string }) {
   const { lang, t } = useLang();
   const { games, hasFailed } = useGames();
   const { host, error, isReady, isBusy } = useHostParty();
   const [picture, setPicture] = useState(0);
+
+  const game = games?.find((g) => g.slug === slug);
+  const tags = useTags(game ? [game] : []);
 
   if (games === null) {
     return (
@@ -22,7 +26,6 @@ export function GamePage({ slug }: { slug: string }) {
     );
   }
 
-  const game = games.find((g) => g.slug === slug);
   if (!game) {
     return (
       <div className="mx-auto max-w-xl px-4 py-24 text-center">
@@ -90,6 +93,15 @@ export function GamePage({ slug }: { slug: string }) {
           <div className="mt-5">
             <GameFacts game={game} />
           </div>
+          {tags.length > 0 && (
+            <ul aria-label={t("Kind of game", "Tipo de juego")} className="mt-4 flex flex-wrap gap-2">
+              {tags.map((tag) => (
+                <li key={tag.id} className="rounded-full bg-white px-3.5 py-1.5 text-[0.9375rem] font-semibold">
+                  {(lang === "es" && tag.name_es) || tag.name}
+                </li>
+              ))}
+            </ul>
+          )}
           {game.coming_soon ? (
             <p className="mt-7 text-lg font-semibold text-play">
               {t("Coming soon", "Próximamente")}
