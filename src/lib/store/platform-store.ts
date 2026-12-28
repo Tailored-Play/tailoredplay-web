@@ -2,7 +2,7 @@
 
 import { completeGame, SEED_GAMES, sortGames } from "@/lib/games";
 import { HAS_SAMPLE_GAMES, SAMPLE_GAMES, SAMPLE_SHELF } from "@/lib/sample-games";
-import { EMPTY_SHELF, Shelf } from "@/lib/showcase";
+import { EMPTY_SHELF, Group, Shelf } from "@/lib/showcase";
 import {
   EntitlementLog,
   Game,
@@ -494,6 +494,24 @@ export async function getShelf(userId: string): Promise<Shelf> {
   };
 }
 
+/** The last search of an account. Null for a guest, or when nothing was saved. */
+export async function getSavedGroup(userId: string): Promise<unknown> {
+  const { data } =
+    (await getSupabaseBrowserClient()
+      ?.from("user_preferences")
+      .select("party_group")
+      .eq("user_id", userId)
+      .maybeSingle()) ?? {};
+  return data?.party_group ?? null;
+}
+
+export async function saveGroup(userId: string, group: Group): Promise<void> {
+  const result = await getSupabaseBrowserClient()
+    ?.from("user_preferences")
+    .upsert({ user_id: userId, party_group: group, updated_at: new Date().toISOString() });
+  if (result?.error) console.warn("[group]", result.error.message);
+}
+
 export async function setFavorite(
   userId: string,
   gameId: string,
@@ -626,7 +644,9 @@ export async function createParty(params: {
   }
 
   const parties = readLocal<Party[]>(STORAGE_KEYS.PARTIES, []);
-  writeLocal(STORAGE_KEYS.PARTIES, [newParty, ...parties]);
+  // The database fills this in by itself
+  const localParty = { ...newParty, timer_started_at: newParty.created_at };
+  writeLocal(STORAGE_KEYS.PARTIES, [localParty, ...parties]);
 
   const members = readLocal<PartyMember[]>(STORAGE_KEYS.PARTY_MEMBERS, []);
   writeLocal(STORAGE_KEYS.PARTY_MEMBERS, [...members, hostMember]);

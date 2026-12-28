@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { playerRange } from "@/lib/games";
 import { useLang } from "@/lib/i18n";
 import { generateAvatarUrl } from "@/lib/identity";
 import { Game, PartyMember, ScoreEntry } from "@/types/database";
@@ -27,6 +28,7 @@ export function Standings({
   currentUserId,
   game,
   isHost,
+  canReplay,
   nextGame,
   onPlayAgain,
   onChooseGame,
@@ -37,7 +39,9 @@ export function Standings({
   currentUserId: string;
   game: Game | null;
   isHost: boolean;
-  /** The next game of the line-up, if there is one. */
+  /** False while there are too few or too many players for the game. */
+  canReplay: boolean;
+  /** The next game of the queue, if there is one. */
   nextGame: Game | null;
   onPlayAgain: () => void;
   onChooseGame: () => void;
@@ -80,7 +84,7 @@ export function Standings({
         {isHost && (
           <div className="flex flex-wrap gap-3">
             {game && (
-              <button type="button" onClick={onPlayAgain} className="btn btn-sun">
+              <button type="button" disabled={!canReplay} onClick={onPlayAgain} className="btn btn-sun">
                 {t("Play again", "Jugar otra vez")}
               </button>
             )}
@@ -99,6 +103,20 @@ export function Standings({
           </div>
         )}
       </div>
+
+      {isHost && game && !canReplay && (
+        <p className="mt-3 font-semibold text-alert">
+          {t(
+            `${game.title} is for ${playerRange(game)} players. Invite someone or choose another game.`,
+            `${game.title} es para ${playerRange(game)} jugadores. Invitá a alguien o elegí otro juego.`
+          )}
+        </p>
+      )}
+      {game?.needs_mute && hasPoints && (
+        <p className="mt-3 font-semibold">
+          {t("You can turn your microphone back on.", "Ya pueden volver a activar el micrófono.")}
+        </p>
+      )}
 
       {!hasPoints ? (
         <p className="mt-6 text-lg text-ink-soft">

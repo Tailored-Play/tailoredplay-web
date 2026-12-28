@@ -3,10 +3,11 @@
 import { useState } from "react";
 import { GameCard, GameFeature } from "@/components/games/GameCard";
 import { GroupFinder } from "@/components/games/GroupFinder";
-import { LineupPanel } from "@/components/games/LineupPanel";
+import { QueuePanel } from "@/components/games/QueuePanel";
+import { RandomGame } from "@/components/games/RandomGame";
 import { SampleNote } from "@/components/games/SampleNote";
 import { useLang } from "@/lib/i18n";
-import { ANY_GROUP, buildLineup, fitsGroup, Group, isShowcaseOpen } from "@/lib/showcase";
+import { ANY_GROUP, buildQueue, gamesForGroup, isShowcaseOpen, pickRandom } from "@/lib/showcase";
 import { useGames } from "@/lib/use-games";
 import { useGroup } from "@/lib/use-group";
 import { useShelf } from "@/lib/use-shelf";
@@ -42,55 +43,63 @@ export function GamesList() {
   );
 }
 
-/** Games that fit the group, next to a line-up that fits the time. */
+/** Games that fit the group, next to the queue for the session. */
 function Finder({ games }: { games: Game[] }) {
   const { t } = useLang();
   const { group, setGroup } = useGroup();
-  const { favorites } = useShelf();
+  const shelf = useShelf();
   const [mix, setMix] = useState(0);
-  /** Null while the suggested line-up is untouched. */
-  const [ownIds, setOwnIds] = useState<string[] | null>(null);
+  const [queue, setQueue] = useState<Game[]>([]);
+  const [random, setRandom] = useState<Game | null>(null);
 
-  const shown = games.filter((game) => fitsGroup(game, group));
-  const suggest = (withMix: number) =>
-    group.minutes
-      ? buildLineup(shown.filter((g) => !g.coming_soon), group.minutes, withMix, favorites ?? [])
-      : [];
-  const suggested = suggest(mix);
-  const lineup = ownIds
-    ? ownIds.flatMap((id) => games.find((g) => g.id === id) ?? [])
-    : suggested;
-  const ids = lineup.map((g) => g.id);
+  const shown = gamesForGroup(games, group);
+  const playable = shown.filter((g) => !g.coming_soon);
 
-  const changeGroup = (next: Group) => {
-    setGroup(next);
-    setOwnIds(null);
-  };
   // Skips mixes that would show the same games again
-  const shuffle = () => {
-    const key = (list: Game[]) => list.map((g) => g.id).join();
+  const makeQueue = () => {
+    const key = (list: Game[]) => list.map((g) => g.id).sort().join();
     let next = mix + 1;
-    while (next < mix + 30 && key(suggest(next)) === key(suggested)) next++;
+    let made = buildQueue(playable, group, shelf, next);
+    while (next < mix + 30 && key(made) === key(queue)) {
+      made = buildQueue(playable, group, shelf, ++next);
+    }
     setMix(next);
-    setOwnIds(null);
+    setQueue(made);
   };
   const toggle = (game: Game) =>
-    setOwnIds(ids.includes(game.id) ? ids.filter((id) => id !== game.id) : [...ids, game.id]);
+    setQueue(
+      queue.some((g) => g.id === game.id)
+        ? queue.filter((g) => g.id !== game.id)
+        : [...queue, game]
+    );
+  const pick = () => setRandom(pickRandom(playable, shelf, random ? [random.id] : []));
 
   return (
     <>
-      <GroupFinder group={group} onChange={changeGroup} />
-      <div className="mt-8">
+      <GroupFinder
+        group={group}
+        onChange={setGroup}
+        canPlay={playable.length > 0}
+        onRandom={pick}
+        onMakeQueue={() => {
+          makeQueue();
+          // On a phone the queue can be out of sight
+          requestAnimationFrame(() =>
+            document.getElementById("queue")?.scrollIntoView({ block: "nearest", behavior: "smooth" })
+          );
+        }}
+      />
+      <RandomGame
+        game={random}
+        onAnother={playable.length > 1 ? pick : undefined}
+        onClose={() => setRandom(null)}
+      />
+      <div className="mt-6">
         <SampleNote />
       </div>
-      <div className="grid gap-8 lg:grid-cols-[1fr_22rem] lg:items-start">
+      <div className="grid gap-8 lg:grid-cols-[1fr_23rem] lg:items-start">
         <div className="lg:order-2">
-          <LineupPanel
-            lineup={lineup}
-            group={group}
-            onRemove={toggle}
-            onShuffle={shuffle}
-          />
+          <QueuePanel queue={queue} group={group} onChange={setQueue} onShuffle={makeQueue} />
         </div>
         <section aria-labelledby="results-title">
           <div role="status">
@@ -106,11 +115,11 @@ function Finder({ games }: { games: Game[] }) {
             <div className="card mt-5">
               <p className="text-lg">
                 {t(
-                  "Try more time, or leave one of the questions open.",
-                  "Probá con más tiempo o dejá alguna pregunta abierta."
+                  "Try more time, or leave one of the choices open.",
+                  "Probá con más tiempo o dejá alguna opción abierta."
                 )}
               </p>
-              <button type="button" onClick={() => changeGroup(ANY_GROUP)} className="btn btn-sun mt-4">
+              <button type="button" onClick={() => setGroup(ANY_GROUP)} className="btn btn-sun mt-4">
                 {t("Show every game", "Mostrar todos")}
               </button>
             </div>
@@ -120,8 +129,8 @@ function Finder({ games }: { games: Game[] }) {
               <GameCard
                 key={game.id}
                 game={game}
-                inLineup={ids.includes(game.id)}
-                onLineup={game.coming_soon ? undefined : () => toggle(game)}
+                inQueue={queue.some((g) => g.id === game.id)}
+                onQueue={game.coming_soon ? undefined : () => toggle(game)}
               />
             ))}
           </div>

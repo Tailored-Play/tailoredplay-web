@@ -24,6 +24,9 @@ const NEW_GAME = {
   min_age: 10,
   experience: 1,
   play_style: "competitive" as PlayStyle,
+  best_age_from: 10,
+  best_age_to: 99,
+  needs_mute: false,
   sync_type: "multiplayer_ngo" as GameSyncType,
   ads_mode: "inherit" as AdsMode,
   r2_base_url: "",
@@ -300,11 +303,13 @@ export function GamesPanel() {
       </section>
 
       <section className="card grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Count label="Fewest players" min={1} value={draft.min_players} onChange={(min_players) => change({ min_players })} />
+        <Count label="Fewest players" min={2} value={draft.min_players} onChange={(min_players) => change({ min_players })} />
         <Count label="Most players" min={draft.min_players} value={draft.max_players} onChange={(max_players) => change({ max_players })} />
         <Count label="Minutes" min={1} value={draft.ideal_duration_mins} onChange={(ideal_duration_mins) => change({ ideal_duration_mins })} />
         <Count label="Place in the list (low goes first)" min={0} value={draft.sort_order} onChange={(sort_order) => change({ sort_order })} />
-        <Count label="Youngest age" min={3} max={18} value={draft.min_age} onChange={(min_age) => change({ min_age })} />
+        <Count label="Youngest age allowed" min={3} max={18} value={draft.min_age} onChange={(min_age) => change({ min_age })} />
+        <Count label="Best from this age" min={3} max={draft.best_age_to} value={draft.best_age_from} onChange={(best_age_from) => change({ best_age_from })} />
+        <Count label="Best up to this age (99 for everyone)" min={draft.best_age_from} max={99} value={draft.best_age_to} onChange={(best_age_to) => change({ best_age_to })} />
         <label className="field-label">
           Needs players who
           <select
@@ -329,6 +334,13 @@ export function GamesPanel() {
             <option value="teams">In teams</option>
           </select>
         </label>
+        <div className="sm:col-span-2">
+          <Check
+            label="Players must mute their call"
+            checked={draft.needs_mute}
+            onChange={(needs_mute) => change({ needs_mute })}
+          />
+        </div>
         <label className="field-label sm:col-span-2">
           How people play
           <select

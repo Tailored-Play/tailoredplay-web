@@ -75,14 +75,14 @@ export function GameFeature({
 export function GameCard({
   game,
   title: Title = "h3",
-  inLineup = false,
-  onLineup,
+  inQueue = false,
+  onQueue,
 }: {
   game: Game;
   title?: "h2" | "h3";
-  inLineup?: boolean;
-  /** Shows a button that puts the game in the line-up or takes it out. */
-  onLineup?: () => void;
+  inQueue?: boolean;
+  /** Shows a button that puts the game in the queue or takes it out. */
+  onQueue?: () => void;
 }) {
   const { lang, t } = useLang();
   const text = gameText(game, lang);
@@ -109,14 +109,14 @@ export function GameCard({
         {game.coming_soon && (
           <p className="font-semibold text-play">{t("Coming soon", "Próximamente")}</p>
         )}
-        {onLineup && (
+        {onQueue && (
           <button
             type="button"
-            aria-pressed={inLineup}
-            onClick={onLineup}
-            className={`btn btn-small z-10 mt-2 self-start ${inLineup ? "btn-ink" : "btn-sun"}`}
+            aria-pressed={inQueue}
+            onClick={onQueue}
+            className={`btn btn-small z-10 mt-2 self-start ${inQueue ? "btn-ink" : "btn-sun"}`}
           >
-            {inLineup ? t("In your line-up", "En tu lista") : t("Add to the line-up", "Agregar a la lista")}
+            {inQueue ? t("In your queue", "En tu lista") : t("Add to the queue", "Agregar a la lista")}
             <span className="sr-only">: {game.title}</span>
           </button>
         )}

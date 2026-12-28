@@ -1,6 +1,9 @@
 import { Game } from "@/types/database";
 import type { Lang } from "@/lib/i18n";
 
+/** No game starts with fewer people than this. */
+export const MIN_PLAYERS = 2;
+
 const GAME_DEFAULTS = {
   tagline: "",
   how_to_play: "",
@@ -12,6 +15,9 @@ const GAME_DEFAULTS = {
   min_age: 10,
   experience: 1,
   play_style: "competitive" as const,
+  best_age_from: 10,
+  best_age_to: 99,
+  needs_mute: false,
 };
 
 /** The first game, for a site without a database. */
@@ -41,12 +47,15 @@ export const SEED_GAMES: Game[] = [
       "/art/abyssal-relics-2.webp",
       "/art/abyssal-relics-3.webp",
     ],
-    min_players: 1,
+    min_players: 2,
     max_players: 8,
     ideal_duration_mins: 10,
     min_age: 10,
     experience: 1,
     play_style: "competitive",
+    best_age_from: 10,
+    best_age_to: 99,
+    needs_mute: false,
     sync_type: "multiplayer_ngo",
     r2_base_url: "/builds/abyssal-relics",
     build_file_prefix: "Build",
@@ -87,6 +96,8 @@ export function completeGame(row: Partial<Game> & { slug: string }): Game {
     ...row,
     ...texts,
     ...audience,
+    // Every game is for a group, also in a database without migration 006
+    min_players: Math.max(MIN_PLAYERS, row.min_players ?? MIN_PLAYERS),
     thumbnail_url: row.thumbnail_url || known?.thumbnail_url || "",
   } as Game;
 }

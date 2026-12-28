@@ -65,6 +65,11 @@ export interface Game {
   /** 1: anyone, 2: has played a few games, 3: plays often. */
   experience: number;
   play_style: PlayStyle;
+  /** The ages that feel most at home with it. */
+  best_age_from: number;
+  best_age_to: number;
+  /** Players are asked to mute their call. */
+  needs_mute: boolean;
   sync_type: GameSyncType;
   r2_base_url: string;
   build_file_prefix: string;
@@ -92,6 +97,7 @@ export interface Party {
   current_game_id: string | null;
   /** Games to play, in order. Missing in a database without migration 006. */
   game_queue?: string[];
+  timer_started_at?: string;
   current_round: number;
   network_room_code: string | null;
   ad_free_override: boolean;

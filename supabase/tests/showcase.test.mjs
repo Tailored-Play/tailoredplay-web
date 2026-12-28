@@ -63,13 +63,44 @@ test("favorites belong to one person", async () => {
   );
 });
 
-test("only the host sets the line-up, and it has a limit", async () => {
+test("only the host sets the queue, and it has a limit", async () => {
   await as(ANA, `update parties set game_queue = array['${RELICS}','${OTHER}']::uuid[] where id = '${PARTY}'`);
   await as(BEN, `update parties set game_queue = '{}' where id = '${PARTY}'`);
   const { rows } = await db.query(`select cardinality(game_queue) n from parties where id = '${PARTY}'`);
   assert.equal(rows[0].n, 2);
   await assert.rejects(
     as(ANA, `update parties set game_queue = array_fill('${RELICS}'::uuid, array[31]) where id = '${PARTY}'`)
+  );
+});
+
+test("no game starts with one player, and a running game can go on", async () => {
+  const start = (id) => as(ANA, `update parties set status = 'in_game' where id = '${id}'`);
+  await assert.rejects(start(ALONE), /at least two players/);
+  await assert.rejects(
+    as(ANA, `insert into parties (invite_code, host_id, status) values ('CCC333', '${ANA}', 'in_game')`),
+    /at least two players/
+  );
+  await start(PARTY);
+  await db.query(`delete from party_members where party_id = '${PARTY}' and user_id = '${BEN}'`);
+  await as(ANA, `update parties set network_room_code = 'X' where id = '${PARTY}'`);
+  await assert.rejects(
+    as(ANA, `update parties set current_round = current_round + 1 where id = '${PARTY}'`),
+    /at least two players/
+  );
+  await assert.rejects(db.query("update games set min_players = 1"));
+});
+
+test("a saved search belongs to one person", async () => {
+  await as(ANA, `insert into user_preferences (party_group) values ('{"players":5}')`);
+  await as(ANA, `update user_preferences set party_group = '{"players":6}'`);
+  assert.equal((await as(ANA, "select party_group g from user_preferences"))[0].g.players, 6);
+  assert.deepEqual(await as(BEN, "select * from user_preferences"), []);
+  await assert.rejects(
+    as(BEN, `insert into user_preferences (user_id, party_group) values ('${ANA}', '{}')`),
+    /row-level security/
+  );
+  await assert.rejects(
+    as(BEN, `insert into user_preferences (party_group) values (jsonb_build_object('x', (select string_agg(md5(n::text), '') from generate_series(1, 200) n)))`)
   );
 });
 

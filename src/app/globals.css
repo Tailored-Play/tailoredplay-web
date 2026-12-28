@@ -60,6 +60,12 @@ body {
   }
 }
 
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
 @layer base {
   h1,
   h2,
@@ -158,6 +164,48 @@ body {
     padding: 0.5rem 0.875rem;
     color: var(--color-ink);
     font-size: 1rem;
+  }
+  /* A thumb without its own line, so two can share one. See Slider.tsx. */
+  .slider {
+    appearance: none;
+    pointer-events: none;
+    position: absolute;
+    inset: 0;
+    height: 2rem;
+    width: calc(100% + 1.75rem);
+    margin-left: -0.875rem;
+    background: none;
+  }
+  .slider::-webkit-slider-thumb {
+    appearance: none;
+    pointer-events: auto;
+    height: 1.75rem;
+    width: 1.75rem;
+    border-radius: 0.625rem;
+    border: 3px solid white;
+    background: var(--color-ink);
+    cursor: grab;
+  }
+  .slider::-moz-range-thumb {
+    pointer-events: auto;
+    box-sizing: border-box;
+    height: 1.75rem;
+    width: 1.75rem;
+    border-radius: 0.625rem;
+    border: 3px solid white;
+    background: var(--color-ink);
+    cursor: grab;
+  }
+  .slider:focus-visible {
+    outline: none;
+  }
+  .slider:focus-visible::-webkit-slider-thumb {
+    outline: 3px solid var(--color-play);
+    outline-offset: 2px;
+  }
+  .slider:focus-visible::-moz-range-thumb {
+    outline: 3px solid var(--color-play);
+    outline-offset: 2px;
   }
   .field:focus {
     border-color: var(--color-play);

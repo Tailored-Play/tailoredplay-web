@@ -17,7 +17,7 @@ export function useHostParty() {
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const host = async (game?: Game, plan?: { players?: number; minutes?: number; lineup?: Game[] }) => {
+  const host = async (game?: Game, plan?: { players?: number; minutes?: number; queue?: Game[] }) => {
     if (!profile || isBusy) return;
     setIsBusy(true);
     setError(null);
@@ -27,7 +27,7 @@ export function useHostParty() {
         targetPlayers: plan?.players ?? game?.max_players ?? 8,
         targetDurationMins: plan?.minutes ?? 60,
         gameId: game?.id,
-        gameQueue: plan?.lineup?.map((g) => g.id),
+        gameQueue: plan?.queue?.map((g) => g.id),
       });
       router.push(`/party/${party.invite_code}`);
     } catch (err) {

@@ -22,7 +22,7 @@ vinext, which runs the same Next.js code (`vite.config.mts`, `cloudflare.config.
    before is in `supabase/backups/`, only on Ale's laptop). `005_site_makeover.sql`
    is still to be applied, with Ale's go-ahead. Until then the site works, but passes
    cannot be started or cancelled and the new game fields cannot be saved.
-   `006_game_showcase.sql` (who a game is for, favorites, line-ups) goes right after it.
+   `006_game_showcase.sql` (who a game is for, favorites, queues, the two-player minimum, saved searches) goes right after it.
    Until then favorites are hidden and the admin page cannot save games.
    The older site stopped working after `002`: it read parties in a way that is now closed.
 2. **R2.** Create the bucket `tailoredplay-builds`, connect a public address

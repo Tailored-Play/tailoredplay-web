@@ -1,8 +1,9 @@
 "use client";
 
+import { Dices, MicOff } from "lucide-react";
 import { GameFacts, GamePicture } from "@/components/games/GameCard";
-import { PartyLineup } from "@/components/party/PartyLineup";
-import { gameText } from "@/lib/games";
+import { PartyQueue } from "@/components/party/PartyQueue";
+import { gameText, MIN_PLAYERS } from "@/lib/games";
 import { useLang } from "@/lib/i18n";
 import { Game } from "@/types/database";
 
@@ -10,25 +11,27 @@ import { Game } from "@/types/database";
 export function PartyLobby({
   games,
   chosen,
-  lineup,
+  queue,
   playedIds,
   isHost,
   playerCount,
   isStarting,
   onChoose,
   onStart,
-  onDropLineup,
+  onChangeQueue,
+  onRandom,
 }: {
   games: Game[];
   chosen: Game | null;
-  lineup: Game[];
+  queue: Game[];
   playedIds: Set<string>;
   isHost: boolean;
   playerCount: number;
   isStarting: boolean;
   onChoose: (game: Game) => void;
   onStart: (game: Game) => void;
-  onDropLineup: () => void;
+  onChangeQueue: (queue: Game[]) => void;
+  onRandom: () => void;
 }) {
   const { lang, t } = useLang();
   const game = chosen ?? games[0];
@@ -47,7 +50,8 @@ export function PartyLobby({
     .filter((g) => g.id !== game.id)
     .sort((a, b) => Number(hasRoom(b)) - Number(hasRoom(a)));
   const isTooMany = playerCount > game.max_players;
-  const isTooFew = playerCount < game.min_players;
+  const needed = Math.max(MIN_PLAYERS, game.min_players);
+  const isTooFew = playerCount < needed;
 
   return (
     <div className="space-y-8">
@@ -65,11 +69,17 @@ export function PartyLobby({
               {text.tagline || text.description}
             </p>
             <GameFacts game={game} />
+            {game.needs_mute && (
+              <p className="mt-3 flex items-center gap-2 font-semibold">
+                <MicOff className="h-5 w-5 shrink-0" aria-hidden="true" />
+                {t("Everyone mutes their call for this one.", "Para este, todos silencian la llamada.")}
+              </p>
+            )}
           </div>
           {isHost ? (
             <button
               type="button"
-              disabled={isTooMany || isStarting}
+              disabled={isTooMany || isTooFew || isStarting}
               onClick={() => onStart(game)}
               className="btn btn-play btn-big"
             >
@@ -88,8 +98,8 @@ export function PartyLobby({
                     `Son ${playerCount}, y este juego es para ${game.max_players} como máximo.`
                   )
                 : t(
-                    `This game is better with at least ${game.min_players} players.`,
-                    `Este juego es mejor con ${game.min_players} jugadores o más.`
+                    `This game needs at least ${needed} players. Send the invite link to start.`,
+                    `Este juego necesita al menos ${needed} jugadores. Mandá la invitación para empezar.`
                   )}
             </p>
           )}
@@ -108,22 +118,30 @@ export function PartyLobby({
         )}
       </section>
 
-      {lineup.length > 1 && (
-        <PartyLineup
-          lineup={lineup}
+      {queue.length > 0 && (
+        <PartyQueue
+          queue={queue}
           currentId={game.id}
           playedIds={playedIds}
           isHost={isHost}
           onChoose={onChoose}
-          onDrop={onDropLineup}
+          onChange={onChangeQueue}
         />
       )}
 
       {others.length > 0 && (
         <section aria-labelledby="others-title">
-          <h2 id="others-title" className="text-2xl">
-            {isHost ? t("Or play something else", "O jueguen otra cosa") : t("Other games", "Otros juegos")}
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="others-title" className="text-2xl">
+              {isHost ? t("Or play something else", "O jueguen otra cosa") : t("Other games", "Otros juegos")}
+            </h2>
+            {isHost && others.length > 1 && (
+              <button type="button" onClick={onRandom} className="btn">
+                <Dices className="h-5 w-5" aria-hidden="true" />
+                {t("Random game", "Juego al azar")}
+              </button>
+            )}
+          </div>
           <ul className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {others.map((other) => (
               <li key={other.id} className="flex flex-col overflow-hidden rounded-2xl bg-white">
@@ -136,13 +154,26 @@ export function PartyLobby({
                   <h3 className="text-xl">{other.title}</h3>
                   <GameFacts game={other} />
                   {isHost && (
-                    <button
-                      type="button"
-                      onClick={() => onChoose(other)}
-                      className="btn btn-sun btn-small mt-auto self-start"
-                    >
-                      {t("Choose", "Elegir")}
-                    </button>
+                    <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-2">
+                      <button
+                        type="button"
+                        onClick={() => onChoose(other)}
+                        className="btn btn-sun btn-small"
+                      >
+                        {t("Choose", "Elegir")}
+                        <span className="sr-only">: {other.title}</span>
+                      </button>
+                      {!queue.some((g) => g.id === other.id) && (
+                        <button
+                          type="button"
+                          onClick={() => onChangeQueue([...queue, other])}
+                          className="link min-h-11"
+                        >
+                          {t("Add to the queue", "Agregar a la lista")}
+                          <span className="sr-only">: {other.title}</span>
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
               </li>

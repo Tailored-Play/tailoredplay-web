@@ -30,8 +30,10 @@ import {
   ScoreEntry,
 } from "@/types/database";
 import { InvitePanel } from "@/components/party/InvitePanel";
+import { MutePrompt } from "@/components/party/MutePrompt";
 import { PartyChatDrawer } from "@/components/party/PartyChatDrawer";
 import { PartyLobby } from "@/components/party/PartyLobby";
+import { PartyTimer } from "@/components/party/PartyTimer";
 import { PlayerList } from "@/components/party/PlayerList";
 import { Standings } from "@/components/party/Standings";
 import { VoiceVideoBar } from "@/components/party/VoiceVideoBar";
@@ -39,7 +41,9 @@ import { UnityGameCanvas } from "@/components/unity/UnityGameCanvas";
 import { WebBannerAdSlot } from "@/components/ads/AdOverlayController";
 import { HostUpgradeModal } from "@/components/ads/HostUpgradeModal";
 import { useLang } from "@/lib/i18n";
-import { nextInLineup } from "@/lib/showcase";
+import { MIN_PLAYERS } from "@/lib/games";
+import { ANY_GROUP, gamesForGroup, nextInQueue, pickRandom } from "@/lib/showcase";
+import { useShelf } from "@/lib/use-shelf";
 
 export default function PartyRoomPage() {
   const params = useParams<{ invite_code: string }>();
@@ -59,6 +63,8 @@ export default function PartyRoomPage() {
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string> | null>(null);
 
   const [isStarting, setIsStarting] = useState(false);
+  const [mutedRound, setMutedRound] = useState<number | null>(null);
+  const shelf = useShelf();
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
 
   const loadPartyData = useCallback(async () => {
@@ -260,7 +266,7 @@ export default function PartyRoomPage() {
     [games]
   );
 
-  const lineup = useMemo(
+  const queue = useMemo(
     () =>
       (party?.game_queue ?? []).flatMap(
         (id) => playableGames.find((g) => g.id === id) ?? []
@@ -286,8 +292,23 @@ export default function PartyRoomPage() {
     await loadPartyData();
   };
 
+  const playerCount = activeMembers.length;
+  /** Never a game for one, and never more people than it takes. */
+  const hasRightSize = (game: Game | null) =>
+    game !== null &&
+    playerCount >= Math.max(MIN_PLAYERS, game.min_players) &&
+    playerCount <= game.max_players;
+
+  const handleRandomGame = async () => {
+    // Someone alone in the lobby is still waiting for the others
+    const players = Math.max(MIN_PLAYERS, playerCount);
+    const fitting = gamesForGroup(playableGames, { ...ANY_GROUP, players });
+    const game = pickRandom(fitting, shelf, [party?.current_game_id ?? playableGames[0]?.id]);
+    if (game) await changeParty({ current_game_id: game.id });
+  };
+
   const handleStartGame = async (game: Game) => {
-    if (!isHost) return;
+    if (!isHost || !hasRightSize(game)) return;
     setIsStarting(true);
     await changeParty({
       status: "in_game",
@@ -335,7 +356,7 @@ export default function PartyRoomPage() {
   };
 
   const handleReplayNextRound = async () => {
-    if (!party || !isHost) return;
+    if (!party || !isHost || !hasRightSize(currentGame)) return;
     await changeParty({
       status: "in_game",
       current_round: (party.current_round || 1) + 1,
@@ -432,6 +453,12 @@ export default function PartyRoomPage() {
         >
           <InvitePanel code={party.invite_code} isLarge={!isPlaying} />
           <div className="flex flex-wrap items-center gap-3">
+            {isHost && (
+              <PartyTimer
+                party={party}
+                onRestart={() => changeParty({ timer_started_at: new Date().toISOString() })}
+              />
+            )}
             {monetization.ads_enabled_globally &&
               (adFreeResolution.isAdFree ? (
                 <p className="font-semibold">
@@ -504,20 +531,22 @@ export default function PartyRoomPage() {
                 currentUserId={profile.id}
                 game={currentGame}
                 isHost={isHost}
+                canReplay={hasRightSize(currentGame)}
                 onPlayAgain={handleReplayNextRound}
                 onChooseGame={() => handleReturnToLobby()}
-                nextGame={nextInLineup(lineup, playedIds, party.current_game_id)}
+                nextGame={nextInQueue(queue, playedIds, party.current_game_id)}
                 onNextGame={handleReturnToLobby}
               />
             ) : (
               <PartyLobby
                 games={playableGames}
                 chosen={playableGames.find((g) => g.id === party.current_game_id) ?? null}
-                lineup={lineup}
+                queue={queue}
                 playedIds={playedIds}
-                onDropLineup={() => changeParty({ game_queue: [] })}
+                onChangeQueue={(next) => changeParty({ game_queue: next.map((g) => g.id) })}
+                onRandom={handleRandomGame}
                 isHost={isHost}
-                playerCount={activeMembers.length}
+                playerCount={playerCount}
                 isStarting={isStarting}
                 onChoose={(game) => changeParty({ current_game_id: game.id })}
                 onStart={handleStartGame}
@@ -548,6 +577,13 @@ export default function PartyRoomPage() {
         </div>
       </div>
 
+      {isPlaying && currentGame.needs_mute && (
+        <MutePrompt
+          game={currentGame}
+          isOpen={mutedRound !== party.current_round}
+          onClose={() => setMutedRound(party.current_round)}
+        />
+      )}
       <HostUpgradeModal
         isOpen={isUpgradeModalOpen}
         onClose={() => setIsUpgradeModalOpen(false)}

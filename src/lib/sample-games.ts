@@ -86,7 +86,7 @@ const madeUp = (): Sample[] => [
     "lantern-lake", "Lantern Lake",
     "Guide the lights home together before the wind picks up.",
     "Lleven las luces a casa antes de que se levante el viento.",
-    [1, 4], 12, 6, 1, "cooperative", "#ffcf56",
+    [2, 4], 12, 6, 1, "cooperative", "#ffcf56",
     cover("#1d2b64", "#16487a", times(8, (i) =>
       `<g transform="translate(${70 + i * 95} ${110 + ((i * 113) % 220)}) scale(${0.7 + (i % 3) * 0.25})"><circle r="70" fill="#ffcf56" opacity=".18"/><path d="M-26-34h52l8 60h-68z" fill="#ffcf56"/><path d="M-12-20h24l4 34h-32z" fill="#fff3c4"/></g>`)),
   ],
@@ -107,6 +107,16 @@ const madeUp = (): Sample[] => [
       `<path d="M170 60h460v350H170z" fill="#39445c"/>${times(20, (i) => `<path d="M${200 + (i % 5) * 84} ${85 + Math.floor(i / 5) * 78}h58v48h-58z" fill="${[3, 7, 11, 18].includes(i) ? "#ffe27a" : "#222b3e"}"/>`)}<path d="M400 410l150-90 24 14-60 76z" fill="#9bd64a" opacity=".85"/>`),
   ],
 ];
+
+const BEST_AGES: Record<string, [number, number]> = {
+  "mango-rush": [6, 35],
+  "signal-lost": [18, 45],
+  "tiny-monarchs": [18, 55],
+  "midnight-bakery": [25, 75],
+  "after-hours": [25, 65],
+  "lantern-lake": [6, 13],
+};
+const NEED_MUTE = ["signal-lost", "after-hours"];
 
 const makeSamples = (): Game[] => [
   ...madeUp().map(
@@ -143,8 +153,11 @@ const makeSamples = (): Game[] => [
     min_age: g.age,
     experience: g.experience,
     play_style: g.style,
+    best_age_from: BEST_AGES[g.slug]?.[0] ?? g.age,
+    best_age_to: BEST_AGES[g.slug]?.[1] ?? 99,
+    needs_mute: NEED_MUTE.includes(g.slug),
     sync_type: "multiplayer_ngo",
-    // Every sample starts Abyssal Relics, so a whole line-up can be tried
+    // Every sample starts Abyssal Relics, so a whole queue can be tried
     r2_base_url: "/builds/abyssal-relics",
     build_file_prefix: "Build",
     ads_mode: "inherit",

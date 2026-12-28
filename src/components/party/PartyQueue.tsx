@@ -1,44 +1,38 @@
 "use client";
 
 import { Check } from "lucide-react";
+import { QueueControls } from "@/components/games/QueueControls";
 import { useLang } from "@/lib/i18n";
-import { lineupMinutes } from "@/lib/showcase";
+import { queueMinutes } from "@/lib/showcase";
 import { Game } from "@/types/database";
 
 /** The games this party plays in a row, and where it stands. */
-export function PartyLineup({
-  lineup,
+export function PartyQueue({
+  queue,
   currentId,
   playedIds,
   isHost,
   onChoose,
-  onDrop,
+  onChange,
 }: {
-  lineup: Game[];
+  queue: Game[];
   currentId: string;
   playedIds: Set<string>;
   isHost: boolean;
   onChoose: (game: Game) => void;
-  onDrop: () => void;
+  onChange: (queue: Game[]) => void;
 }) {
   const { t } = useLang();
   return (
-    <section aria-labelledby="lineup-title" className="card">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="lineup-title" className="text-2xl">
-          {t("Your line-up", "Tu lista de juegos")}
-          <span className="ml-3 font-sans text-base font-semibold text-ink-soft">
-            {lineupMinutes(lineup)} min
-          </span>
-        </h2>
-        {isHost && (
-          <button type="button" onClick={onDrop} className="link min-h-11">
-            {t("Play without a line-up", "Jugar sin lista")}
-          </button>
-        )}
-      </div>
+    <section aria-labelledby="queue-title" className="card">
+      <h2 id="queue-title" className="text-2xl">
+        {isHost ? t("Your queue", "Tu lista de juegos") : t("Coming up", "Lo que viene")}
+        <span className="ml-3 font-sans text-base font-semibold text-ink-soft">
+          {queueMinutes(queue)} min
+        </span>
+      </h2>
       <ol className="mt-3 divide-y-2 divide-line">
-        {lineup.map((game, i) => {
+        {queue.map((game, i) => {
           const isNow = game.id === currentId;
           const isPlayed = playedIds.has(game.id);
           return (
@@ -62,6 +56,7 @@ export function PartyLineup({
               ) : (
                 isPlayed && <span>{t("Played", "Jugado")}</span>
               )}
+              {isHost && <QueueControls queue={queue} index={i} onChange={onChange} />}
             </li>
           );
         })}
