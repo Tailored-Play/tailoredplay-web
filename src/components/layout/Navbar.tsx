@@ -3,24 +3,11 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Logo } from "@/components/layout/Logo";
 import { Lang, setLang, useLang } from "@/lib/i18n";
 import { useAuth } from "@/providers/AuthProvider";
 
 const IS_DEV = process.env.NODE_ENV === "development";
-
-/** Four players around a table. */
-export function Logo({ className = "" }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
-      <circle cx="20" cy="6" r="5" fill="#ff5c7a" />
-      <circle cx="34" cy="20" r="5" fill="#2450f0" />
-      <circle cx="20" cy="34" r="5" fill="#0fa573" />
-      <circle cx="6" cy="20" r="5" fill="#14183d" />
-      <circle cx="20" cy="20" r="10.5" fill="#ffc629" />
-      <path d="M17 15.2v9.6l8-4.8z" fill="#14183d" />
-    </svg>
-  );
-}
 
 function LanguageSwitch() {
   const { lang, t } = useLang();
@@ -77,7 +64,7 @@ export function Navbar() {
           href="/"
           className="flex min-h-11 items-center gap-2 font-display text-xl font-extrabold"
         >
-          <Logo className="h-9 w-9" />
+          <Logo className="h-12 w-auto" />
           TailoredPlay
         </Link>
 
