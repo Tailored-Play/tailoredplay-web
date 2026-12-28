@@ -1,0 +1,10 @@
+const {chromium}=require('playwright-core');const axe=require('fs').readFileSync(require.resolve('axe-core/axe.min.js'),'utf8');(async()=>{const b=await chromium.launch({channel:'chrome',headless:true});const c=await b.newContext({viewport:{width:375,height:812}});
+const p=await c.newPage();const B=process.env.BASE;await p.goto(B+'/');await p.waitForTimeout(1200);
+const run=async l=>{await p.evaluate(axe);const v=await p.evaluate(()=>axe.run().then(r=>r.violations.map(v=>v.id+'('+v.impact+')x'+v.nodes.length+' '+v.nodes[0].html.slice(0,90))));console.log(l,JSON.stringify(v))};
+await p.locator('header button').last().click();await p.waitForTimeout(400);console.log('profile dialog',await p.locator('[role=dialog]').count());await run('profile');await p.keyboard.press('Escape');await p.waitForTimeout(200);console.log('after Escape',await p.locator('[role=dialog]').count());
+await p.evaluate(()=>{const m=JSON.parse(localStorage.tp_monetization_v1);m.ads_enabled_globally=m.plan_party_pass_enabled=m.plan_pro_monthly_enabled=true;localStorage.tp_monetization_v1=JSON.stringify(m)});await p.reload();await p.waitForTimeout(1200);
+await p.locator('button',{hasText:/View Host Ad-Free Plans/}).click();await p.waitForTimeout(400);console.log('plans dialog',await p.locator('[role=dialog]').count());await run('plans');for(let i=0;i<20;i++)await p.keyboard.press('Tab');console.log('focus inside',await p.evaluate(()=>!!document.activeElement.closest('[role=dialog]')));await p.keyboard.press('Escape');await p.waitForTimeout(200);console.log('after Escape',await p.locator('[role=dialog]').count());
+await p.evaluate(()=>{localStorage.removeItem('tp_monetization_v1')});await p.reload();await p.waitForTimeout(1000);
+await p.locator('button',{hasText:'Create Party & Generate'}).click();await p.waitForURL('**/party/*');await p.waitForTimeout(1500);await run('party');
+for(const x of ['privacy','terms','nope']){await p.goto(B+'/'+x);await p.waitForTimeout(400);await run(x)}
+await b.close()})().catch(e=>{console.error(e);process.exit(1)})

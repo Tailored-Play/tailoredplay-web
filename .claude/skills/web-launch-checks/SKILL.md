@@ -1,0 +1,28 @@
+---
+name: web-launch-checks
+description: Run the TailoredPlay website's launch checks (idle request loop, host and guest party flow, full Unity game run, API security probes, mobile and accessibility). Use before and after changing anything in web/, and to confirm a finding from the launch review.
+---
+
+# Web launch checks
+
+Other agents share this checkout, so test a private copy, not `web/` itself.
+
+1. Copy `web/` (with `node_modules`, without `.next`) to a temporary folder outside the repo.
+2. In the copy: `npx next build`, then `npx next start -p 3055`. On affected Next versions the first build stops at a security notice after compiling; the second completes.
+3. In another temporary folder: `npm i playwright-core axe-core`. Copy `scripts/` there and run them from that folder. The scripts drive installed Chrome.
+
+| Script | Shows |
+|---|---|
+| `party-loop.js` | storage writes per second in an idle party (should be 0), that a guest cannot end the game, page errors |
+| `game-run.js` | host and guest load Abyssal Relics, session handshake, return to podium. Needs `public/builds/abyssal-relics` |
+| `ui-a11y.js` | axe violations on a phone-sized screen for every page and window, and that windows keep focus and close with Escape |
+| `phone-landscape.js` | the game fills a phone held sideways, asks to turn an upright one, and survives turning. Needs the Abyssal Relics build |
+| `api-probes.sh` | unauthenticated upload, path traversal, forged webhooks, headers. Writes a probe file: private copy only |
+| `fake-supabase.js` | fake backend on port 3056 that counts requests (`GET /count`). Applies no RLS, so it proves nothing about security |
+
+For database mode, start the fake backend, then run
+`NEXT_PUBLIC_SUPABASE_URL=http://localhost:3056 NEXT_PUBLIC_SUPABASE_ANON_KEY=stub npx next dev -p 3057` in the copy.
+Database rules: `npm run test:db` in `web/` runs every migration on a throwaway Postgres and tries forbidden actions. Confirm the result on a real disposable Supabase project.
+
+`BASE` overrides the site address. While the idle loop exists, normal Playwright clicks can time out because the page never settles; the scripts dispatch clicks instead.
+Always also run `npx tsc --noEmit`, `npx eslint src` and `npm audit --omit=dev`.
