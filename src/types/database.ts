@@ -51,6 +51,37 @@ export interface GameTranslation {
   how_to_play?: string;
 }
 
+export type TagCategory = "type" | "mood" | "activity" | "occasion";
+export interface GameTag {
+  id: string;
+  slug: string;
+  name: string;
+  name_es: string;
+  category: TagCategory;
+  sort_order: number;
+}
+
+/** How much players may talk, from one moment of a game until the next rule. */
+export interface ChatRule {
+  moment: "game" | "tutorial" | "after_tutorial" | "event";
+  /** The name the game announces, when the moment is an event. */
+  event?: string;
+  limit: "free" | "words" | "silent" | "custom";
+  /** Words per person, when the limit is words. */
+  words?: number;
+  note?: string;
+  note_es?: string;
+}
+
+/** What an agent prepared for a game. An admin saves it or discards it. */
+export interface GameDraft {
+  slug: string;
+  fields: Partial<Game>;
+  note: string;
+  author: string;
+  created_at: string;
+}
+
 export interface Game {
   id: string;
   slug: string;
@@ -70,6 +101,10 @@ export interface Game {
   best_age_to: number;
   /** Players are asked to mute their call. */
   needs_mute: boolean;
+  /** Empty when the game has no talking rules. */
+  chat_rules: ChatRule[];
+  /** Slugs of its tags. Empty in a database without migration 007. */
+  tags: string[];
   sync_type: GameSyncType;
   r2_base_url: string;
   build_file_prefix: string;

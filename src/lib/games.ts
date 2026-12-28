@@ -1,8 +1,8 @@
-import { Game } from "@/types/database";
+import { MIN_PLAYERS } from "@/lib/game-sheet";
+import { ChatRule, Game } from "@/types/database";
 import type { Lang } from "@/lib/i18n";
 
-/** No game starts with fewer people than this. */
-export const MIN_PLAYERS = 2;
+export { MIN_PLAYERS };
 
 const GAME_DEFAULTS = {
   tagline: "",
@@ -18,6 +18,8 @@ const GAME_DEFAULTS = {
   best_age_from: 10,
   best_age_to: 99,
   needs_mute: false,
+  chat_rules: [] as ChatRule[],
+  tags: [] as string[],
 };
 
 /** The first game, for a site without a database. */
@@ -56,6 +58,8 @@ export const SEED_GAMES: Game[] = [
     best_age_from: 10,
     best_age_to: 99,
     needs_mute: false,
+    chat_rules: [],
+    tags: [],
     sync_type: "multiplayer_ngo",
     r2_base_url: "/builds/abyssal-relics",
     build_file_prefix: "Build",
