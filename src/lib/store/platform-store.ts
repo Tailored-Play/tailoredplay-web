@@ -107,7 +107,6 @@ export interface BroadcastEventPacket {
   type:
     | "STORE_UPDATED"
     | "UNITY_CUSTOM_EVENT"
-    | "RELAY_CODE_PUBLISHED"
     | "PARTY_STATE_CHANGED"
     | "PARTY_AD_BREAK_TRIGGERED"
     | "PARTY_AD_STATUS_UPDATED";
@@ -806,14 +805,6 @@ export async function updatePartyState(
     return p;
   });
   writeLocal(STORAGE_KEYS.PARTIES, next);
-
-  if (updates.network_room_code) {
-    notifyBroadcast({
-      type: "RELAY_CODE_PUBLISHED",
-      partyId,
-      payload: { joinCode: updates.network_room_code },
-    });
-  }
 
   return updated;
 }

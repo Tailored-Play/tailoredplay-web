@@ -5,6 +5,7 @@
 import http from "node:http";
 import crypto from "node:crypto";
 import { createTestDatabase } from "../../../../supabase/tests/test-database.mjs";
+import { createRealtime } from "./test-realtime.mjs";
 
 const PORT = Number(process.argv[2] ?? 3056);
 const { db } = await createTestDatabase([]);
@@ -43,14 +44,14 @@ const session = (u) => {
   };
 };
 
-const claims = (req) => {
+const claimsOf = (token) => {
   try {
-    const token = req.headers.authorization.split(".")[1];
-    return JSON.parse(Buffer.from(token, "base64url").toString());
+    return JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString());
   } catch {
     return {};
   }
 };
+const claims = (req) => claimsOf(req.headers.authorization);
 
 const query = (req, sql, params = []) =>
   db.transaction(async (tx) => {
@@ -65,6 +66,27 @@ const query = (req, sql, params = []) =>
     );
     return (await tx.query(sql, params)).rows;
   });
+
+// Joining a channel is allowed when the real rule lets this person write to it
+const realtime = createRealtime({
+  claimsOf,
+  canJoin: async (user, topic) => {
+    try {
+      await query(
+        { headers: { authorization: `.${b64(user)}.` } },
+        "insert into realtime.messages (topic) values ($1)",
+        [topic]
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  },
+});
+const RPC_TABLES = {
+  join_party_by_invite_code: "party_members",
+  submit_party_score: "scores",
+};
 
 async function auth(req, url, body) {
   const path = url.pathname.replace("/auth/v1", "");
@@ -151,9 +173,12 @@ async function rest(req, url, body) {
       ? ` || jsonb_build_object('pass_orders', jsonb_build_array(jsonb_build_object('count',
           (select count(*) from pass_orders o where o.promo_code_id = t.id and o.status <> 'pending'))))`
       : "";
+    const profile = select.includes("profile:profiles(*)")
+      ? ` || jsonb_build_object('profile', (select to_jsonb(p) from profiles p where p.id = t.user_id))`
+      : "";
     const rows = await query(
       req,
-      `select to_jsonb(t)${uses} r from ${id(table)} t${filter}`,
+      `select to_jsonb(t)${uses}${profile} r from ${id(table)} t${filter}`,
       params
     );
     return rows.map((x) => x.r);
@@ -215,11 +240,17 @@ http
         if (url.pathname === "/sql") {
           return send(200, (await db.query(body.sql)).rows);
         }
+        if (url.pathname === "/net") return send(200, realtime.control(body));
         if (url.pathname.startsWith("/auth")) {
           return send(...(await auth(req, url, body)));
         }
         if (!url.pathname.startsWith("/rest")) return send(404, {});
         const data = await rest(req, url, body);
+        const target = url.pathname.split("/").pop();
+        if (req.method !== "GET") {
+          const type = { POST: "INSERT", PATCH: "UPDATE", DELETE: "DELETE" }[req.method];
+          realtime.tableChanged(RPC_TABLES[target] ?? target, type);
+        }
         if (!(req.headers.accept ?? "").includes("pgrst.object")) {
           return send(200, data);
         }
@@ -231,4 +262,5 @@ http
       }
     });
   })
+  .on("upgrade", realtime.upgrade)
   .listen(PORT, "127.0.0.1", () => console.log(`test Supabase on ${PORT}`));

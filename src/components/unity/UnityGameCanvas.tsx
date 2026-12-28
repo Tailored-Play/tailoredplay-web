@@ -334,6 +334,7 @@ export function UnityGameCanvas({
   onUpdateAdCooldown,
 }: UnityGameCanvasProps) {
   const isHost = party.host_id === currentUser.id;
+  const matchId = `${game.id}:${party.current_round}`;
   const antiThrottleActive = useHostAntiThrottle(isHost);
 
   const [hasRealBinary, setHasRealBinary] = useState<boolean | null>(null);
@@ -696,6 +697,7 @@ export function UnityGameCanvas({
           broadcastPartyUnityEvent(party.id, {
             senderId: currentUser.id,
             senderName: currentUser.username,
+            matchId,
             eventName: detail.payload?.eventName || "custom",
             payloadJson: detail.payload?.data || "{}",
           });
@@ -723,9 +725,18 @@ export function UnityGameCanvas({
     onPublishRelayCode,
     onSubmitScore,
     party.id,
+    matchId,
   ]);
 
-  // Forward incoming Realtime Relay Codes & Custom Party Events to Unity
+  // Hand the room code to a guest whose game loaded before the host's room existed
+  const roomCode = party.network_room_code;
+  useEffect(() => {
+    if (!isHost && roomCode) {
+      sendMessageRef.current("TailoredManager", "ReceiveRelayCode", roomCode);
+    }
+  }, [isHost, roomCode]);
+
+  // Forward incoming party events to Unity
   useEffect(() => {
     const handlePacket = (packet: {
       type: string;
@@ -734,12 +745,7 @@ export function UnityGameCanvas({
     }) => {
       if (packet.partyId && packet.partyId !== party.id) return;
 
-      if (packet.type === "RELAY_CODE_PUBLISHED") {
-        const data = packet.payload as { joinCode?: string };
-        if (data?.joinCode) {
-          dispatchToUnity("TailoredManager", "ReceiveRelayCode", data.joinCode);
-        }
-      } else if (packet.type === "PARTY_AD_BREAK_TRIGGERED" && !isHost) {
+      if (packet.type === "PARTY_AD_BREAK_TRIGGERED" && !isHost) {
         const data = packet.payload as { placement?: string };
         const plc = data?.placement || "midgame";
         if (!isAdFree && monetization.enable_midgame_ads) {
@@ -747,8 +753,12 @@ export function UnityGameCanvas({
           setAdBreakState({ isOpen: true, placement: plc, adKind: "commercial" });
         }
       } else if (packet.type === "UNITY_CUSTOM_EVENT") {
-        const data = packet.payload as { senderId?: string } | undefined;
+        const data = packet.payload as
+          | { senderId?: string; matchId?: string }
+          | undefined;
         if (data?.senderId && data.senderId === currentUser.id) return;
+        // After a reconnect, moves from an earlier round can still arrive
+        if (data?.matchId && data.matchId !== matchId) return;
         dispatchToUnity(
           "TailoredManager",
           "ReceivePartyEvent",
@@ -781,6 +791,7 @@ export function UnityGameCanvas({
     monetization.enable_midgame_ads,
     currentUser.id,
     dispatchToUnity,
+    matchId,
   ]);
 
   // Auto-emit OnUnityReady when in simulator mode

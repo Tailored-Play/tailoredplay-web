@@ -15,8 +15,8 @@ Web side: `src/components/unity/UnityGameCanvas.tsx`, types in `src/types/databa
 ## Rules
 - Unity pauses itself before asking for an ad. Always answer with `ResumeFromAd` or `CompleteRewardedAd`, or the game stays frozen.
 - Messages sent before the Unity instance exists are dropped. Queue anything that matters.
-- The web must send `ReceivePartyMembers` when someone joins or leaves (missing today).
+- The web sends `ReceivePartyMembers` when someone joins or leaves.
 - Party events carry gameplay, including a host heartbeat every second. Never reload page data because of one.
-- Party events must keep their order and reach every device. Do not return them to the sender: only actions are filtered by sender in Unity.
+- Party events must keep their order and reach every device. `src/lib/realtime/ordered-events.ts` does this in Supabase mode and ignores messages from an earlier round. Do not return them to the sender: only actions are filtered by sender in Unity.
 - Only the host may end the round or change the party state.
 - Changing an event name or payload needs a matching framework change, which belongs to the framework thread.

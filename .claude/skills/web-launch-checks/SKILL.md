@@ -20,6 +20,8 @@ Other agents share this checkout, so test a private copy, not `web/` itself.
 | `api-probes.sh` | unauthenticated upload, path traversal, forged webhooks, headers. Writes a probe file: private copy only |
 | `fake-supabase.js` | fake backend on port 3056 that counts requests (`GET /count`). Applies no RLS, so it proves nothing about security |
 | `ads.js` | with a fake Google script: no contact while ads are off, one request per break, the game always continues. Build with `NEXT_PUBLIC_GOOGLE_ADSENSE_CLIENT_ID=ca-pub-test` |
+| `test-realtime.mjs` | live-channel part of `test-supabase.mjs`; `POST /net` loses messages or cuts a player off |
+| `two-devices.js` | host and guest in separate browsers: lost messages, dropped connection, reload, full round. Same setup as `passes-flow.js`, plus the Abyssal Relics build |
 | `passes-flow.js` | sign-in, promo codes, payment, refund and the admin page, end to end against stand-ins |
 
 For `passes-flow.js`, run from the copy (it must contain `.claude` and `supabase`):

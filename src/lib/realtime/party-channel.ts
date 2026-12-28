@@ -1,11 +1,9 @@
 "use client";
 
 import type { RealtimeChannel } from "@supabase/supabase-js";
+import { EventPacket, OrderedEvents } from "@/lib/realtime/ordered-events";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import {
-  BroadcastEventPacket,
-  notifyBroadcast,
-} from "@/lib/store/platform-store";
+import { notifyBroadcast } from "@/lib/store/platform-store";
 
 export interface PartyRealtimeHandlers {
   onPartyChanged?: () => void;
@@ -13,36 +11,30 @@ export interface PartyRealtimeHandlers {
   onScoresChanged?: () => void;
   onMessagesChanged?: () => void;
   onUnityEvent?: (payload: unknown) => void;
-  onRelayCodePublished?: (joinCode: string) => void;
   onAdBreakTriggered?: (placement: string) => void;
   onReconnected?: () => void;
 }
 
-export interface PartyRealtimeHandle {
-  sendUnityEvent: (payload: unknown) => void;
-  sendRelayCode: (joinCode: string) => void;
-  sendAdBreak: (placement: string) => void;
-  unsubscribe: () => void;
-}
+const activeParties = new Map<
+  string,
+  { channel: RealtimeChannel; events: OrderedEvents }
+>();
 
-const activePartyChannels = new Map<string, RealtimeChannel>();
+/** The host sends the full match state every second, so only the newest matters. */
+const SNAPSHOT_EVENT = "__tp_mp_snapshot";
 
 /**
  * Broadcasts a gameplay event to all OTHER devices in the party.
- * - In Supabase mode: sends on the private party Realtime channel (self: false).
+ * - In Supabase mode: sends on the private party channel, in order and with resends.
  * - In local demo mode: sends via BroadcastChannel (which also skips self-echo).
  */
 export function broadcastPartyUnityEvent(
   partyId: string,
   payload: unknown
 ): void {
-  const channel = activePartyChannels.get(partyId);
-  if (channel) {
-    void channel.send({
-      type: "broadcast",
-      event: "unity_event",
-      payload,
-    });
+  const active = activeParties.get(partyId);
+  if (active) {
+    active.events.publish(payload);
     return;
   }
 
@@ -57,7 +49,7 @@ export function broadcastPartyAdBreak(
   partyId: string,
   placement: string
 ): void {
-  const channel = activePartyChannels.get(partyId);
+  const channel = activeParties.get(partyId)?.channel;
   if (channel) {
     void channel.send({
       type: "broadcast",
@@ -76,17 +68,18 @@ export function broadcastPartyAdBreak(
 
 /**
  * Subscribes a user to a single private Supabase Realtime channel per party:
- * - Broadcast (self: false) for low-latency Unity gameplay events, relay codes, and ad breaks
+ * - Broadcast (self: false) for low-latency Unity gameplay events and ad breaks
  * - Presence for live online/offline roster tracking
  * - Postgres Changes for party state, members, scores, and chat
  *
- * Returns null if Supabase is not configured (local demo mode uses BroadcastChannel).
+ * Returns the unsubscribe function, or null if Supabase is not configured
+ * (local demo mode uses BroadcastChannel).
  */
 export function subscribeToPartyRealtime(
   partyId: string,
   user: { id: string; username: string },
   handlers: PartyRealtimeHandlers
-): PartyRealtimeHandle | null {
+): (() => void) | null {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
     return null;
@@ -103,7 +96,22 @@ export function subscribeToPartyRealtime(
     },
   });
 
-  activePartyChannels.set(partyId, channel);
+  const events = new OrderedEvents({
+    send: (packet) => {
+      void channel.send({
+        type: "broadcast",
+        event: "unity_event",
+        payload: packet,
+      });
+    },
+    deliver: (payload) => handlers.onUnityEvent?.(payload),
+    replaceKey: (payload) =>
+      (payload as { eventName?: string }).eventName === SNAPSHOT_EVENT
+        ? SNAPSHOT_EVENT
+        : null,
+  });
+
+  activeParties.set(partyId, { channel, events });
 
   const extractOnlineIds = (): string[] => {
     const state = channel.presenceState();
@@ -112,11 +120,7 @@ export function subscribeToPartyRealtime(
 
   channel
     .on("broadcast", { event: "unity_event" }, ({ payload }) => {
-      handlers.onUnityEvent?.(payload);
-    })
-    .on("broadcast", { event: "relay_code" }, ({ payload }) => {
-      const code = (payload as { joinCode?: string })?.joinCode;
-      if (code) handlers.onRelayCodePublished?.(code);
+      events.receive(payload as EventPacket);
     })
     .on("broadcast", { event: "ad_break" }, ({ payload }) => {
       const placement = (payload as { placement?: string })?.placement || "midgame";
@@ -180,7 +184,10 @@ export function subscribeToPartyRealtime(
       }
     )
     .subscribe(async (status) => {
-      if (status === "SUBSCRIBED") {
+      if (status !== "SUBSCRIBED") {
+        events.disconnected();
+      } else {
+        events.connected();
         await channel.track({
           userId: user.id,
           username: user.username,
@@ -193,35 +200,11 @@ export function subscribeToPartyRealtime(
       }
     });
 
-  return {
-    sendUnityEvent(payload: unknown) {
-      void channel.send({
-        type: "broadcast",
-        event: "unity_event",
-        payload,
-      });
-    },
-    sendRelayCode(joinCode: string) {
-      void channel.send({
-        type: "broadcast",
-        event: "relay_code",
-        payload: { joinCode },
-      });
-    },
-    sendAdBreak(placement: string) {
-      void channel.send({
-        type: "broadcast",
-        event: "ad_break",
-        payload: { placement },
-      });
-    },
-    unsubscribe() {
-      if (activePartyChannels.get(partyId) === channel) {
-        activePartyChannels.delete(partyId);
-      }
-      void supabase.removeChannel(channel);
-    },
+  return () => {
+    events.stop();
+    if (activeParties.get(partyId)?.channel === channel) {
+      activeParties.delete(partyId);
+    }
+    void supabase.removeChannel(channel);
   };
 }
-
-export type { BroadcastEventPacket };

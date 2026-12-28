@@ -163,7 +163,7 @@ export default function PartyRoomPage() {
   useEffect(() => {
     if (!party?.id || !profileId) return;
     const currentUsername = profileRef.current?.username || "Guest";
-    const handle = subscribeToPartyRealtime(
+    const unsubscribe = subscribeToPartyRealtime(
       party.id,
       { id: profileId, username: currentUsername },
       {
@@ -193,17 +193,6 @@ export default function PartyRoomPage() {
             })
           );
         },
-        onRelayCodePublished: (joinCode) => {
-          window.dispatchEvent(
-            new CustomEvent("TailoredRealtimePartyEvent", {
-              detail: {
-                type: "RELAY_CODE_PUBLISHED",
-                partyId: party.id,
-                payload: { joinCode },
-              },
-            })
-          );
-        },
         onAdBreakTriggered: (placement) => {
           window.dispatchEvent(
             new CustomEvent("TailoredRealtimePartyEvent", {
@@ -222,7 +211,7 @@ export default function PartyRoomPage() {
     );
 
     return () => {
-      handle?.unsubscribe();
+      unsubscribe?.();
     };
   }, [party?.id, profileId, loadPartyData]);
 
@@ -231,7 +220,6 @@ export default function PartyRoomPage() {
     const unsub = subscribeToPlatformEvents((packet) => {
       if (
         packet.type === "UNITY_CUSTOM_EVENT" ||
-        packet.type === "RELAY_CODE_PUBLISHED" ||
         packet.type === "PARTY_AD_BREAK_TRIGGERED"
       ) {
         return;
