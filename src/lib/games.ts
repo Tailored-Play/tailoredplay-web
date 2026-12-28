@@ -51,7 +51,7 @@ export const SEED_GAMES: Game[] = [
       "/art/abyssal-relics-3.webp",
     ],
     min_players: 2,
-    max_players: 8,
+    max_players: 6,
     ideal_duration_mins: 10,
     min_age: 10,
     experience: 1,
