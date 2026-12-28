@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Search, Send, Smile, X } from "lucide-react";
+import { ArrowDown, Search, Send, Smile, X } from "lucide-react";
 import { useLang } from "@/lib/i18n";
 import {
   EMOJI_CATEGORIES,
@@ -12,6 +12,18 @@ import type { GiphyItem } from "@/app/api/giphy/route";
 import { PartyMessage, Profile } from "@/types/database";
 
 type PickerPanel = "emoji" | "gif" | null;
+
+const GROUP_WINDOW_MS = 2 * 60 * 1000;
+
+function formatMessageTime(iso: string, lang: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString(lang === "es" ? "es-AR" : "en-US", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
 
 /** The party's chat. While its field has focus, the game ignores the keyboard. */
 export function PartyChatDrawer({
@@ -28,6 +40,8 @@ export function PartyChatDrawer({
   const [hasError, setHasError] = useState(false);
   const [openPanel, setOpenPanel] = useState<PickerPanel>(null);
   const [emojiTab, setEmojiTab] = useState(EMOJI_CATEGORIES[0].id);
+  /** Message count at the moment the user scrolled away from the bottom, or null when at bottom. */
+  const [scrolledUpAtCount, setScrolledUpAtCount] = useState<number | null>(null);
 
   const [gifQuery, setGifQuery] = useState("");
   const [gifItems, setGifItems] = useState<GiphyItem[]>([]);
@@ -39,10 +53,25 @@ export function PartyChatDrawer({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const containerRef = useRef<HTMLElement | null>(null);
 
-  useEffect(() => {
+  const unreadCount =
+    scrolledUpAtCount !== null
+      ? Math.max(0, messages.length - scrolledUpAtCount)
+      : 0;
+
+  const scrollToBottom = () => {
     const list = listRef.current;
-    if (list) list.scrollTop = list.scrollHeight;
-  }, [messages.length]);
+    if (list) {
+      list.scrollTop = list.scrollHeight;
+      setScrolledUpAtCount(null);
+    }
+  };
+
+  useEffect(() => {
+    if (scrolledUpAtCount === null) {
+      const list = listRef.current;
+      if (list) list.scrollTop = list.scrollHeight;
+    }
+  }, [messages.length, scrolledUpAtCount]);
 
   // Close emoji/GIF popover on Escape or outside click
   useEffect(() => {
@@ -98,8 +127,21 @@ export function PartyChatDrawer({
     };
   }, [openPanel, gifQuery, lang]);
 
+  const handleScroll = () => {
+    const list = listRef.current;
+    if (!list) return;
+    const distance = list.scrollHeight - list.scrollTop - list.clientHeight;
+    const nearBottom = distance < 32;
+    if (nearBottom) {
+      if (scrolledUpAtCount !== null) setScrolledUpAtCount(null);
+    } else if (scrolledUpAtCount === null) {
+      setScrolledUpAtCount(messages.length);
+    }
+  };
+
   const sendContent = async (content: string) => {
     setHasError(false);
+    setScrolledUpAtCount(null);
     try {
       await onSendMessage(content);
       return true;
@@ -151,30 +193,51 @@ export function PartyChatDrawer({
       aria-labelledby="chat-title"
       className="relative rounded-3xl bg-surface p-4"
     >
-      <h2 id="chat-title" className="text-lg">
-        Chat
-      </h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="chat-title" className="text-lg">
+          Chat
+        </h2>
+        {unreadCount > 0 && (
+          <button
+            type="button"
+            onClick={scrollToBottom}
+            className="inline-flex items-center gap-1 rounded-full bg-play px-2.5 py-0.5 text-xs font-bold text-white"
+          >
+            <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+            {unreadCount} {t("new", "nuevo")}
+          </button>
+        )}
+      </div>
       <div
         ref={listRef}
+        onScroll={handleScroll}
         role="log"
         tabIndex={0}
         aria-labelledby="chat-title"
-        className="mt-2 max-h-72 min-h-32 space-y-2.5 overflow-y-auto"
+        className="mt-2 max-h-72 min-h-32 space-y-1.5 overflow-y-auto pr-0.5"
       >
         {messages.length === 0 && (
           <p className="text-ink-soft">{t("Say hi to everyone.", "Saludá a todos.")}</p>
         )}
-        {messages.map((m) => {
+        {messages.map((m, idx) => {
           const isMine = m.user_id === currentUser.id;
+          const prev = idx > 0 ? messages[idx - 1] : null;
+          const sameSender =
+            prev !== null &&
+            prev.user_id === m.user_id &&
+            Math.abs(
+              new Date(m.created_at).getTime() - new Date(prev.created_at).getTime()
+            ) < GROUP_WINDOW_MS;
           const parsed = parseChatMessage(m.content);
+          const timeText = formatMessageTime(m.created_at, lang);
           return (
             <div
               key={m.id}
               className={`w-fit max-w-[88%] rounded-2xl px-3.5 py-2 ${
                 isMine ? "ml-auto bg-sun" : "bg-mist"
-              }`}
+              } ${sameSender ? "" : "mt-2.5 first:mt-0"}`}
             >
-              {!isMine && (
+              {!isMine && !sameSender && (
                 <p className="text-sm font-bold">
                   {m.profile?.username || t("Guest", "Invitado")}
                 </p>
@@ -191,6 +254,11 @@ export function PartyChatDrawer({
                 <p className="text-3xl leading-snug">{parsed.text}</p>
               ) : (
                 <p className="break-words">{parsed.text}</p>
+              )}
+              {timeText && (
+                <p className="mt-0.5 text-right text-[11px] leading-none text-ink-soft">
+                  {timeText}
+                </p>
               )}
             </div>
           );

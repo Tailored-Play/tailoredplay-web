@@ -50,6 +50,15 @@ begin
 end $$;
 
 -- -----------------------------------------------------------------------------
+-- 1b. CHAT MESSAGE LENGTH GUARD (matches UI maxLength=500)
+-- -----------------------------------------------------------------------------
+alter table public.party_messages
+  drop constraint if exists party_messages_content_length_check;
+alter table public.party_messages
+  add constraint party_messages_content_length_check
+  check (length(trim(content)) between 1 and 500) not valid;
+
+-- -----------------------------------------------------------------------------
 -- 2. TRACK PARTY ACTIVITY (last_activity_at)
 -- -----------------------------------------------------------------------------
 alter table public.parties

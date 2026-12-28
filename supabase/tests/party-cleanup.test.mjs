@@ -87,3 +87,13 @@ test("realtime.messages policy handles non-UUID topics safely without throwing c
   const seen = await as(FREE_HOST, "select topic from realtime.messages where topic = 'other:not-a-uuid'");
   assert.equal(seen.length, 0);
 });
+
+test("party_messages rejects empty or oversized messages", async () => {
+  const partyId = "aaaa1111-1111-4111-8111-111111111111";
+  await assert.rejects(
+    as(FREE_HOST, `insert into party_messages (party_id, user_id, content) values ('${partyId}', '${FREE_HOST}', '   ')`)
+  );
+  await assert.rejects(
+    as(FREE_HOST, `insert into party_messages (party_id, user_id, content) values ('${partyId}', '${FREE_HOST}', repeat('a', 501))`)
+  );
+});
