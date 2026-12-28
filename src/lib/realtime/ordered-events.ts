@@ -189,9 +189,10 @@ export class OrderedEvents {
   }
 
   private askForMissing(sender: string, source: Source): void {
+    clearTimeout(source.timer);
+    source.timer = undefined;
     if (source.tries >= MAX_TRIES) {
       // The sender is gone or cannot answer. Go on with what did arrive.
-      source.timer = undefined;
       source.tries = 0;
       if (source.held.size > 0) {
         this.skipTo(source, Math.min(...source.held.keys()));
