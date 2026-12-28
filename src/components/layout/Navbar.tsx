@@ -16,6 +16,8 @@ import {
   X,
 } from "lucide-react";
 
+const IS_DEV = process.env.NODE_ENV === "development";
+
 export function Navbar() {
   const {
     profile,
@@ -28,17 +30,19 @@ export function Navbar() {
   } = useAuth();
 
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
-  const [usernameInput, setUsernameInput] = useState("");
+  const [usernameDraft, setUsernameDraft] = useState<string | null>(null);
   const [emailInput, setEmailInput] = useState("");
   const [passwordInput, setPasswordInput] = useState("");
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [scoreHistory, setScoreHistory] = useState<ScoreEntry[]>([]);
+  const [nowMs, setNowMs] = useState<number>(0);
+
+  const usernameInput = usernameDraft ?? profile?.username ?? "";
 
   useEffect(() => {
-    if (profile) {
-      setUsernameInput(profile.username);
-    }
-  }, [profile]);
+    const t = setTimeout(() => setNowMs(Date.now()), 0);
+    return () => clearTimeout(t);
+  }, [profile?.ad_free_until]);
 
   useEffect(() => {
     if (isUpgradeModalOpen && profile) {
@@ -46,14 +50,17 @@ export function Navbar() {
     }
   }, [isUpgradeModalOpen, profile]);
 
-  const hasActiveAdFree =
+  const hasActiveAdFree = Boolean(
     profile?.ad_free_until &&
-    new Date(profile.ad_free_until).getTime() > Date.now();
+      nowMs > 0 &&
+      new Date(profile.ad_free_until).getTime() > nowMs
+  );
 
   const handleSaveUsernameOnly = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!usernameInput.trim()) return;
     await updateUsername(usernameInput);
+    setUsernameDraft(null);
     setStatusMessage("Display name & avatar updated!");
     setTimeout(() => setStatusMessage(null), 2500);
   };
@@ -129,7 +136,7 @@ export function Navbar() {
               </Link>
             )}
 
-            {!isLiveSupabase && profile && (
+            {IS_DEV && !isLiveSupabase && profile && (
               <button
                 onClick={toggleAdminRole}
                 className="hidden rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-[11px] font-medium text-slate-400 transition hover:border-slate-700 hover:text-slate-200 lg:inline-block"
@@ -222,10 +229,7 @@ export function Navbar() {
                   </button>
                 </div>
                 <p className="text-xs text-slate-400">
-                  Session UUID:{" "}
-                  <code className="text-slate-300">
-                    {profile.id.slice(0, 12)}...
-                  </code>
+                  Guest Player Profile
                 </p>
               </div>
             </div>
@@ -239,13 +243,13 @@ export function Navbar() {
             {/* Quick Username Edit */}
             <form onSubmit={handleSaveUsernameOnly} className="mt-5">
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Display Name (Sent automatically to Unity games)
+                Display Name
               </label>
               <div className="mt-1.5 flex gap-2">
                 <input
                   type="text"
                   value={usernameInput}
-                  onChange={(e) => setUsernameInput(e.target.value)}
+                  onChange={(e) => setUsernameDraft(e.target.value)}
                   className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
                   placeholder="e.g. AgileCapybara42"
                 />

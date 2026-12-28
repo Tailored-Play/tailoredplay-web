@@ -3,6 +3,12 @@ import crypto from "crypto";
 import { getSupabaseServiceAdminClient } from "@/lib/supabase/server";
 import { PlanType } from "@/types/database";
 
+const ALLOWED_PLANS: readonly PlanType[] = [
+  "party_pass_24h",
+  "pro_monthly",
+  "lifetime",
+];
+
 function computeGrantedUntil(planType: PlanType): string {
   const now = Date.now();
   if (planType === "pro_monthly") {
@@ -14,101 +20,119 @@ function computeGrantedUntil(planType: PlanType): string {
   return new Date(now + 24 * 60 * 60 * 1000).toISOString();
 }
 
+function timingSafeHexEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, "utf8");
+  const bufB = Buffer.from(b, "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
 /**
- * Dual-Webhook endpoint supporting both:
- * 1) Lemon Squeezy (`X-Signature` HMAC-SHA256)
- * 2) Mercado Pago Checkout Pro IPN / Webhooks
+ * Dual-Webhook endpoint (Lemon Squeezy & Mercado Pago).
+ * Disabled (404) unless PAYMENTS_ENABLED === 'true'.
  */
 export async function POST(req: NextRequest) {
+  if (process.env.PAYMENTS_ENABLED !== "true") {
+    return NextResponse.json(
+      { error: "Payment webhooks are currently disabled" },
+      { status: 404 }
+    );
+  }
+
   try {
     const rawBody = await req.text();
-    const lemonSignature = req.headers.get("x-signature");
+    const signatureHeader = req.headers.get("x-signature") || "";
     const urlProvider = req.nextUrl.searchParams.get("provider");
 
-    let provider: "lemonsqueezy" | "mercadopago" =
-      lemonSignature || urlProvider === "lemonsqueezy"
-        ? "lemonsqueezy"
-        : "mercadopago";
+    if (urlProvider !== "lemonsqueezy" && urlProvider !== "mercadopago") {
+      return NextResponse.json(
+        { error: "Explicit provider query parameter is required" },
+        { status: 400 }
+      );
+    }
 
-    // Optional HMAC verification for Lemon Squeezy
-    if (
-      provider === "lemonsqueezy" &&
-      process.env.LEMONSQUEEZY_WEBHOOK_SECRET &&
-      lemonSignature
-    ) {
+    if (urlProvider === "lemonsqueezy") {
+      const secret = process.env.LEMONSQUEEZY_WEBHOOK_SECRET;
+      if (!secret || !signatureHeader) {
+        return NextResponse.json(
+          { error: "Missing Lemon Squeezy webhook secret or signature" },
+          { status: 401 }
+        );
+      }
       const hmac = crypto
-        .createHmac("sha256", process.env.LEMONSQUEEZY_WEBHOOK_SECRET)
+        .createHmac("sha256", secret)
         .update(rawBody)
         .digest("hex");
-      if (hmac !== lemonSignature) {
+      if (!timingSafeHexEqual(hmac, signatureHeader)) {
         return NextResponse.json(
           { error: "Invalid Lemon Squeezy signature" },
           { status: 401 }
         );
       }
+    } else {
+      // Mercado Pago requires x-signature verification + fetching payment from API before granting.
+      const mpSecret = process.env.MERCADOPAGO_WEBHOOK_SECRET;
+      if (!mpSecret || !signatureHeader) {
+        return NextResponse.json(
+          { error: "Missing Mercado Pago webhook secret or signature" },
+          { status: 401 }
+        );
+      }
+      return NextResponse.json(
+        { error: "Mercado Pago webhook verification not yet enabled" },
+        { status: 501 }
+      );
     }
 
     const payload = JSON.parse(rawBody || "{}");
-    let userId: string | undefined;
-    let planType: PlanType = "party_pass_24h";
-    let externalRef = `webhook_${Date.now()}`;
+    const customData = payload?.meta?.custom_data || {};
+    const userId = customData.user_id || customData.userId;
+    const planType = (customData.plan_type || customData.planType) as PlanType;
+    const externalRef = String(payload?.data?.id || "");
 
-    if (provider === "lemonsqueezy") {
-      const customData = payload?.meta?.custom_data || {};
-      userId = customData.user_id || customData.userId;
-      planType = (customData.plan_type ||
-        customData.planType ||
-        "party_pass_24h") as PlanType;
-      externalRef = String(payload?.data?.id || externalRef);
-    } else {
-      // Mercado Pago webhook payload
-      provider = "mercadopago";
-      externalRef = String(payload?.data?.id || payload?.id || externalRef);
-
-      if (payload?.external_reference) {
-        try {
-          const parsed = JSON.parse(payload.external_reference);
-          userId = parsed.userId || parsed.user_id;
-          planType = (parsed.planType || "party_pass_24h") as PlanType;
-        } catch {
-          userId = payload.user_id;
-        }
-      } else {
-        userId = payload?.user_id || payload?.metadata?.user_id;
-        planType = (payload?.plan_type ||
-          payload?.metadata?.plan_type ||
-          "party_pass_24h") as PlanType;
-      }
+    if (!userId || !ALLOWED_PLANS.includes(planType) || !externalRef) {
+      return NextResponse.json(
+        { error: "Invalid webhook payload metadata" },
+        { status: 400 }
+      );
     }
 
-    if (!userId) {
+    const supabaseAdmin = getSupabaseServiceAdminClient();
+    if (!supabaseAdmin) {
       return NextResponse.json(
-        { received: true, note: "No userId in webhook metadata" },
-        { status: 200 }
+        { error: "Database service role is not configured" },
+        { status: 503 }
       );
     }
 
     const grantedUntil = computeGrantedUntil(planType);
-    const supabaseAdmin = getSupabaseServiceAdminClient();
 
-    if (supabaseAdmin) {
-      await supabaseAdmin.from("entitlement_logs").insert({
+    const { error: logError } = await supabaseAdmin
+      .from("entitlement_logs")
+      .insert({
         user_id: userId,
-        provider,
+        provider: urlProvider,
         plan_type: planType,
         external_reference: externalRef,
         granted_until: grantedUntil,
       });
 
-      await supabaseAdmin
-        .from("profiles")
-        .update({ ad_free_until: grantedUntil })
-        .eq("id", userId);
+    if (logError) {
+      return NextResponse.json({ error: logError.message }, { status: 500 });
+    }
+
+    const { error: profileError } = await supabaseAdmin
+      .from("profiles")
+      .update({ ad_free_until: grantedUntil, active_plan_type: planType })
+      .eq("id", userId);
+
+    if (profileError) {
+      return NextResponse.json({ error: profileError.message }, { status: 500 });
     }
 
     return NextResponse.json({
       ok: true,
-      provider,
+      provider: urlProvider,
       userId,
       planType,
       grantedUntil,

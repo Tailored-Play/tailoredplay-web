@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/providers/AuthProvider";
@@ -11,14 +11,16 @@ import {
   getPartyMessages,
   getPartyScores,
   getProfileById,
-  joinPartyAsMember,
+  joinPartyByInviteCode,
+  markMemberDisconnected,
   sendPartyMessage,
   submitPlayerScore,
   subscribeToPlatformEvents,
   updateMonetizationSettings,
   updatePartyState,
 } from "@/lib/store/platform-store";
-import { resolvePartyAdFreeStatus } from "@/lib/identity";
+import { subscribeToPartyRealtime } from "@/lib/realtime/party-channel";
+import { generateAvatarUrl, resolvePartyAdFreeStatus } from "@/lib/identity";
 import {
   Game,
   Party,
@@ -33,7 +35,6 @@ import { UnityGameCanvas } from "@/components/unity/UnityGameCanvas";
 import { WebBannerAdSlot } from "@/components/ads/AdOverlayController";
 import { HostUpgradeModal } from "@/components/ads/HostUpgradeModal";
 import {
-  AlertTriangle,
   Award,
   Check,
   Clock,
@@ -41,7 +42,6 @@ import {
   Filter,
   Gamepad2,
   Play,
-  Plus,
   RotateCcw,
   Share2,
   ShieldCheck,
@@ -62,6 +62,8 @@ export default function PartyRoomPage() {
   const [scores, setScores] = useState<ScoreEntry[]>([]);
   const [messages, setMessages] = useState<PartyMessage[]>([]);
   const [notFound, setNotFound] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [onlineUserIds, setOnlineUserIds] = useState<Set<string> | null>(null);
 
   const [showAllGames, setShowAllGames] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -72,57 +74,200 @@ export default function PartyRoomPage() {
 
   const loadPartyData = useCallback(async () => {
     if (!inviteCode) return;
-    const foundParty = await getPartyByInviteCode(inviteCode);
-    if (!foundParty) {
-      setNotFound(true);
-      return;
+    try {
+      setLoadError(null);
+      const foundParty = await getPartyByInviteCode(inviteCode);
+      if (!foundParty) {
+        setNotFound(true);
+        return;
+      }
+      setNotFound(false);
+      setParty(foundParty);
+
+      const [allGames, partyScores, partyMsgs, hostProf, roster] =
+        await Promise.all([
+          getGames(false),
+          getPartyScores(foundParty.id),
+          getPartyMessages(foundParty.id),
+          getProfileById(foundParty.host_id),
+          getPartyMembersWithProfiles(foundParty.id),
+        ]);
+
+      setGames(allGames);
+      setScores(partyScores);
+      setMessages(partyMsgs);
+      setHostProfile(hostProf);
+      setMembers(roster);
+    } catch (err) {
+      setLoadError(
+        err instanceof Error ? err.message : "Unable to sync party state"
+      );
     }
-    setNotFound(false);
-    setParty(foundParty);
-
-    const [allGames, partyScores, partyMsgs, hostProf, roster] =
-      await Promise.all([
-        getGames(false),
-        getPartyScores(foundParty.id),
-        getPartyMessages(foundParty.id),
-        getProfileById(foundParty.host_id),
-        getPartyMembersWithProfiles(foundParty.id),
-      ]);
-
-    setGames(allGames);
-    setScores(partyScores);
-    setMessages(partyMsgs);
-    setHostProfile(hostProf);
-    setMembers(roster);
   }, [inviteCode]);
 
-  // Automatically join party roster once profile & party are loaded
+  const profileRef = useRef(profile);
   useEffect(() => {
-    if (!profile || !inviteCode) return;
-    getPartyByInviteCode(inviteCode).then(async (found) => {
-      if (found) {
-        await joinPartyAsMember(found, profile);
-        await loadPartyData();
-      } else {
-        setNotFound(true);
-      }
-    });
-  }, [profile, inviteCode, loadPartyData]);
+    profileRef.current = profile;
+  }, [profile]);
 
-  // Subscribe to Realtime updates (Supabase + Multi-Tab BroadcastChannel)
+  const joinedPartyIdRef = useRef<string | null>(null);
+  const profileId = profile?.id ?? null;
+
+  // Automatically join party roster once per (profileId, party.id)
   useEffect(() => {
-    const unsub = subscribeToPlatformEvents(() => {
-      loadPartyData();
+    if (!profileId || !inviteCode) return;
+    let cancelled = false;
+
+    (async () => {
+      try {
+        setLoadError(null);
+        const found = profileRef.current
+          ? await joinPartyByInviteCode(inviteCode, profileRef.current)
+          : await getPartyByInviteCode(inviteCode);
+        if (cancelled) return;
+        if (!found) {
+          setNotFound(true);
+          return;
+        }
+        joinedPartyIdRef.current = found.id;
+        await loadPartyData();
+      } catch (err) {
+        if (!cancelled) {
+          setLoadError(
+            err instanceof Error ? err.message : "Unable to join party"
+          );
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [profileId, inviteCode, loadPartyData]);
+
+  // Mark disconnected when leaving the party page
+  useEffect(() => {
+    if (!party?.id || !profileId) return;
+    const activePartyId = party.id;
+    const handleBeforeUnload = () => {
+      void markMemberDisconnected(activePartyId, profileId);
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+      void markMemberDisconnected(activePartyId, profileId);
+    };
+  }, [party?.id, profileId]);
+
+  // Subscribe to Supabase Realtime private channel (cross-device Broadcast + Presence + Postgres Changes)
+  useEffect(() => {
+    if (!party?.id || !profileId) return;
+    const currentUsername = profileRef.current?.username || "Guest";
+    const handle = subscribeToPartyRealtime(
+      party.id,
+      { id: profileId, username: currentUsername },
+      {
+        onPartyChanged: () => {
+          void loadPartyData();
+        },
+        onMembersChanged: (ids) => {
+          setOnlineUserIds(new Set(ids));
+          void getPartyMembersWithProfiles(party.id)
+            .then(setMembers)
+            .catch(() => {});
+        },
+        onScoresChanged: () => {
+          void getPartyScores(party.id)
+            .then(setScores)
+            .catch(() => {});
+        },
+        onMessagesChanged: () => {
+          void getPartyMessages(party.id)
+            .then(setMessages)
+            .catch(() => {});
+        },
+        onUnityEvent: (payload) => {
+          window.dispatchEvent(
+            new CustomEvent("TailoredRealtimePartyEvent", {
+              detail: { type: "UNITY_CUSTOM_EVENT", partyId: party.id, payload },
+            })
+          );
+        },
+        onRelayCodePublished: (joinCode) => {
+          window.dispatchEvent(
+            new CustomEvent("TailoredRealtimePartyEvent", {
+              detail: {
+                type: "RELAY_CODE_PUBLISHED",
+                partyId: party.id,
+                payload: { joinCode },
+              },
+            })
+          );
+        },
+        onAdBreakTriggered: (placement) => {
+          window.dispatchEvent(
+            new CustomEvent("TailoredRealtimePartyEvent", {
+              detail: {
+                type: "PARTY_AD_BREAK_TRIGGERED",
+                partyId: party.id,
+                payload: { placement },
+              },
+            })
+          );
+        },
+        onReconnected: () => {
+          void loadPartyData();
+        },
+      }
+    );
+
+    return () => {
+      handle?.unsubscribe();
+    };
+  }, [party?.id, profileId, loadPartyData]);
+
+  // Subscribe to Realtime updates — ignore gameplay events (routed directly to Unity)
+  useEffect(() => {
+    const unsub = subscribeToPlatformEvents((packet) => {
+      if (
+        packet.type === "UNITY_CUSTOM_EVENT" ||
+        packet.type === "RELAY_CODE_PUBLISHED" ||
+        packet.type === "PARTY_AD_BREAK_TRIGGERED"
+      ) {
+        return;
+      }
+      if (
+        packet.type === "STORE_UPDATED" &&
+        packet.key &&
+        ![
+          "tp_parties_v1",
+          "tp_party_members_v1",
+          "tp_scores_v1",
+          "tp_messages_v1",
+          "tp_games_v1",
+        ].includes(packet.key)
+      ) {
+        return;
+      }
+      void loadPartyData();
     });
     return unsub;
   }, [loadPartyData]);
 
+  const activeMembers = useMemo(() => {
+    if (!onlineUserIds || onlineUserIds.size === 0) {
+      return members.filter((m) => m.is_connected !== false);
+    }
+    return members.filter((m) => onlineUserIds.has(m.user_id));
+  }, [members, onlineUserIds]);
+
   const isHost = Boolean(party && profile && party.host_id === profile.id);
 
   const currentGame = useMemo(() => {
-    if (!party?.current_game_id) return null;
-    return games.find((g) => g.id === party.current_game_id) || null;
-  }, [party?.current_game_id, games]);
+    const gameId = party?.current_game_id;
+    if (!gameId) return null;
+    return games.find((g) => g.id === gameId) || null;
+  }, [party, games]);
 
   const adFreeResolution = useMemo(() => {
     return resolvePartyAdFreeStatus({
@@ -164,7 +309,7 @@ export default function PartyRoomPage() {
         username: m.profile?.username || "Guest",
         avatarUrl:
           m.profile?.avatar_url ||
-          `https://api.dicebear.com/9.x/bottts-neutral/svg?seed=${m.user_id}`,
+          generateAvatarUrl(m.profile?.username || m.user_id),
         totalPartyPoints: 0,
         totalRawScore: 0,
         roundsPlayed: 0,
@@ -177,7 +322,7 @@ export default function PartyRoomPage() {
         username: s.profile?.username || "Guest",
         avatarUrl:
           s.profile?.avatar_url ||
-          `https://api.dicebear.com/9.x/bottts-neutral/svg?seed=${s.user_id}`,
+          generateAvatarUrl(s.profile?.username || s.user_id),
         totalPartyPoints: 0,
         totalRawScore: 0,
         roundsPlayed: 0,
@@ -250,7 +395,7 @@ export default function PartyRoomPage() {
   };
 
   const handleNotifyGameEnded = async () => {
-    if (!party) return;
+    if (!party || !isHost) return;
     await updatePartyState(party.id, {
       status: "leaderboard",
     });
@@ -258,7 +403,7 @@ export default function PartyRoomPage() {
   };
 
   const handleReturnToLobby = async () => {
-    if (!party) return;
+    if (!party || !isHost) return;
     await updatePartyState(party.id, {
       status: "lobby",
       current_round: (party.current_round || 1) + 1,
@@ -268,7 +413,7 @@ export default function PartyRoomPage() {
   };
 
   const handleReplayNextRound = async () => {
-    if (!party) return;
+    if (!party || !isHost) return;
     await updatePartyState(party.id, {
       status: "in_game",
       current_round: (party.current_round || 1) + 1,
@@ -278,7 +423,7 @@ export default function PartyRoomPage() {
   };
 
   const handleToggleAdFree = async () => {
-    if (!party) return;
+    if (!party || !isHost) return;
     await updatePartyState(party.id, {
       ad_free_override: !party.ad_free_override,
     });
@@ -286,7 +431,7 @@ export default function PartyRoomPage() {
   };
 
   const handleToggleRewardedAdFree = async () => {
-    if (!party) return;
+    if (!party || !isHost) return;
     await updatePartyState(party.id, {
       rewarded_ad_free_override: !party.rewarded_ad_free_override,
     });
@@ -294,6 +439,7 @@ export default function PartyRoomPage() {
   };
 
   const handleUpdateAdCooldown = async (seconds: number) => {
+    if (!isHost) return;
     await updateMonetizationSettings({
       midgame_ad_cooldown_seconds: seconds,
     });
@@ -331,6 +477,23 @@ export default function PartyRoomPage() {
   }
 
   if (!party || !profile) {
+    if (loadError) {
+      return (
+        <div className="mx-auto max-w-xl px-4 py-20 text-center">
+          <h1 className="text-xl font-bold text-white">
+            Could not open party room
+          </h1>
+          <p className="mt-2 text-xs text-rose-300">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => void loadPartyData()}
+            className="mt-6 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-indigo-500"
+          >
+            Retry
+          </button>
+        </div>
+      );
+    }
     return (
       <div className="mx-auto max-w-7xl px-4 py-12">
         <div className="h-64 animate-pulse rounded-3xl bg-slate-900" />
@@ -340,6 +503,18 @@ export default function PartyRoomPage() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6">
+      {loadError && (
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-rose-500/40 bg-rose-500/15 px-4 py-3 text-xs text-rose-200">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={() => void loadPartyData()}
+            className="rounded-lg bg-rose-500/30 px-3 py-1 font-bold text-white hover:bg-rose-500/40"
+          >
+            Retry
+          </button>
+        </div>
+      )}
       {/* Top Banner Ad Slot (Hidden automatically if Party is Ad-Free) */}
       <WebBannerAdSlot
         isAdFree={adFreeResolution.isAdFree}
@@ -429,7 +604,7 @@ export default function PartyRoomPage() {
             </span>
           )}
 
-          {party.status !== "leaderboard" && (
+          {isHost && party.status !== "leaderboard" && (
             <button
               type="button"
               onClick={() =>
@@ -469,7 +644,7 @@ export default function PartyRoomPage() {
               party={party}
               game={currentGame}
               currentUser={profile}
-              members={members}
+              members={activeMembers}
               isAdFree={adFreeResolution.isAdFree}
               isRewardedAdFree={adFreeResolution.isRewardedAdFree}
               monetization={monetization}
@@ -732,25 +907,16 @@ export default function PartyRoomPage() {
               </div>
 
               {games.length === 0 ? (
-                <div className="mt-6 rounded-3xl border border-amber-500/30 bg-gradient-to-br from-slate-950 via-slate-900 to-amber-950/25 p-8 text-center shadow-xl">
-                  <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-500/30 bg-amber-500/10 text-amber-400">
-                    <AlertTriangle className="h-7 w-7" />
+                <div className="mt-6 rounded-3xl border border-slate-800 bg-slate-950 p-8 text-center shadow-xl">
+                  <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-indigo-500/30 bg-indigo-500/10 text-indigo-400">
+                    <Gamepad2 className="h-7 w-7" />
                   </div>
                   <h3 className="mt-4 text-lg font-bold text-white">
-                    No Unity Games Loaded in Catalog
+                    No Games Available Right Now
                   </h3>
-                  <p className="mx-auto mt-2 max-w-lg text-xs leading-relaxed text-slate-300">
-                    There are currently no games registered on this server. To start testing, upload a Unity WebGL <code className="text-indigo-300 font-mono">.zip</code> build via the Admin CMS, or build directly from Unity using <code className="text-indigo-300 font-mono">TailoredPlay &gt; Build &amp; Deploy Direct to Local Web</code>.
+                  <p className="mx-auto mt-2 max-w-lg text-xs leading-relaxed text-slate-400">
+                    Games are currently being prepared. Please check back in a moment.
                   </p>
-                  <div className="mt-5 flex flex-wrap justify-center gap-3">
-                    <Link
-                      href="/admin"
-                      className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-indigo-600/25 hover:bg-indigo-500 transition"
-                    >
-                      <Plus className="h-4 w-4" />
-                      <span>Upload / Register Game in Admin CMS</span>
-                    </Link>
-                  </div>
                 </div>
               ) : filteredGames.length === 0 ? (
                 <div className="mt-6 rounded-2xl border border-slate-800 bg-slate-950 p-8 text-center">
@@ -784,8 +950,8 @@ export default function PartyRoomPage() {
                           <div className="absolute left-3 top-3 flex gap-1.5">
                             <span className="rounded-lg bg-slate-950/90 px-2.5 py-1 text-[10px] font-bold uppercase text-indigo-300">
                               {game.sync_type === "multiplayer_ngo"
-                                ? "Multiplayer NGO"
-                                : "Synced Solo"}
+                                ? "Live Multiplayer"
+                                : "Synced Party"}
                             </span>
                             {game.ads_mode === "force_off" && (
                               <span className="rounded-lg bg-emerald-950/90 px-2 py-1 text-[10px] font-bold text-emerald-300">
@@ -847,20 +1013,20 @@ export default function PartyRoomPage() {
             <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
               <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-200">
                 <Users className="h-4 w-4 text-indigo-400" />
-                Party Roster ({members.length}/{party.target_players})
+                Party Roster ({activeMembers.length}/{party.target_players})
               </span>
               <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-400">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                Realtime Sync
+                Live
               </span>
             </div>
 
             <div className="mt-3 max-h-48 space-y-2 overflow-y-auto pr-1">
-              {members.map((m) => {
+              {activeMembers.map((m) => {
                 const name = m.profile?.username || "Guest";
                 const avatar =
                   m.profile?.avatar_url ||
-                  `https://api.dicebear.com/9.x/bottts-neutral/svg?seed=${m.user_id}`;
+                  generateAvatarUrl(m.profile?.username || m.user_id);
                 return (
                   <div
                     key={m.user_id}

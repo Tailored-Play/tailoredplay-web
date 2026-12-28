@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Crown, Megaphone, Play, ShieldCheck, Sparkles, VolumeX } from "lucide-react";
+import { Crown, Megaphone, Play, ShieldCheck, VolumeX } from "lucide-react";
+
+const IS_DEV = process.env.NODE_ENV === "development";
 
 declare global {
   interface Window {
@@ -107,8 +109,6 @@ export function AdOverlayController({
   useEffect(() => {
     if (!isOpen || isExempt) return;
 
-    setSecondsLeft(durationSeconds);
-
     // Attempt Google H5 Games Ads API (`window.adBreak`) first if present
     if (typeof window !== "undefined" && typeof window.adBreak === "function") {
       try {
@@ -116,8 +116,7 @@ export function AdOverlayController({
           window.adBreak({
             type: "reward",
             name: placement || "rewarded_bonus",
-            adBreakDone: (info: unknown) => {
-              // If ad finished or rewarded
+            adBreakDone: () => {
               onAdCompleted();
             },
           });
@@ -133,13 +132,16 @@ export function AdOverlayController({
         return;
       } catch (err) {
         console.warn(
-          "[AdOverlayController] H5 adBreak failed or blocked, falling back to 15s House Ad:",
+          "[AdOverlayController] H5 adBreak failed or blocked, falling back to House Ad:",
           err
         );
       }
     }
 
-    setUsingHouseFallback(true);
+    const startTimer = setTimeout(() => {
+      setSecondsLeft(durationSeconds);
+      setUsingHouseFallback(true);
+    }, 0);
     const interval = setInterval(() => {
       setSecondsLeft((prev) => {
         if (prev <= 1) {
@@ -150,7 +152,10 @@ export function AdOverlayController({
       });
     }, 1000);
 
-    return () => clearInterval(interval);
+    return () => {
+      clearTimeout(startTimer);
+      clearInterval(interval);
+    };
   }, [isOpen, isExempt, adKind, placement, durationSeconds, onAdCompleted]);
 
   useEffect(() => {
@@ -178,7 +183,7 @@ export function AdOverlayController({
         <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
           {adKind === "rewarded"
             ? "Watch this short sponsor message to claim your in-game reward. You can cancel at any time."
-            : "Unity audio & game loop are paused (`Time.timeScale = 0`). Your game will resume automatically when the countdown finishes."}
+            : "Your game is paused and will resume automatically when the countdown finishes."}
         </p>
 
         {/* Progress Bar */}
@@ -214,13 +219,15 @@ export function AdOverlayController({
               >
                 Cancel & Skip Reward
               </button>
-              <button
-                type="button"
-                onClick={onAdCompleted}
-                className="flex-1 rounded-xl bg-gradient-to-r from-indigo-500 to-emerald-500 px-3 py-2.5 text-xs font-bold text-white shadow-lg"
-              >
-                Dev: Complete & Grant
-              </button>
+              {IS_DEV && (
+                <button
+                  type="button"
+                  onClick={onAdCompleted}
+                  className="flex-1 rounded-xl bg-gradient-to-r from-indigo-500 to-emerald-500 px-3 py-2.5 text-xs font-bold text-white shadow-lg"
+                >
+                  Dev: Complete & Grant
+                </button>
+              )}
             </div>
           ) : isHost ? (
             <button
@@ -240,7 +247,7 @@ export function AdOverlayController({
             </div>
           )}
 
-          {adKind !== "rewarded" && (
+          {IS_DEV && adKind !== "rewarded" && (
             <button
               type="button"
               onClick={onAdCompleted}

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/providers/AuthProvider";
@@ -15,9 +16,22 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "TailoredPlay — Corporate Unity WebGL Party & Networking Hub",
+  title: "TailoredPlay — Instant Browser Party Games for Teams",
   description:
-    "Instant browser-based multiplayer and synced corporate team-building games powered by Unity WebGL.",
+    "Host a private party room in seconds and play browser-based multiplayer team-building games together. No downloads or accounts required.",
+  openGraph: {
+    title: "TailoredPlay — Instant Browser Party Games for Teams",
+    description:
+      "Join a live party room in your browser and play multiplayer team-building games together.",
+    type: "website",
+    siteName: "TailoredPlay",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "TailoredPlay — Instant Browser Party Games for Teams",
+    description:
+      "Join a live party room in your browser and play multiplayer team-building games together.",
+  },
 };
 
 export default function RootLayout({
@@ -34,6 +48,19 @@ export default function RootLayout({
         <AuthProvider>
           <Navbar />
           <main className="flex-1">{children}</main>
+          <footer className="border-t border-slate-900 bg-slate-950/90 py-5">
+            <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 text-xs text-slate-500 sm:px-6">
+              <span>© {new Date().getFullYear()} TailoredPlay</span>
+              <div className="flex items-center gap-4">
+                <Link href="/privacy" className="hover:text-slate-300">
+                  Privacy Policy
+                </Link>
+                <Link href="/terms" className="hover:text-slate-300">
+                  Terms of Service
+                </Link>
+              </div>
+            </div>
+          </footer>
         </AuthProvider>
       </body>
     </html>

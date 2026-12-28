@@ -1,30 +1,53 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PlanType } from "@/types/database";
+import { getSupabaseServerClient } from "@/lib/supabase/server";
+
+const ALLOWED_PLANS: readonly PlanType[] = [
+  "party_pass_24h",
+  "pro_monthly",
+  "lifetime",
+];
 
 export async function POST(req: NextRequest) {
+  // Launch Decision D1: Payments are disabled unless explicitly enabled on the server.
+  if (process.env.PAYMENTS_ENABLED !== "true") {
+    return NextResponse.json(
+      { error: "Payments are currently disabled" },
+      { status: 404 }
+    );
+  }
+
   try {
+    const supabase = await getSupabaseServerClient();
+    const authResult = supabase ? await supabase.auth.getUser() : null;
+    const authenticatedUserId = authResult?.data?.user?.id;
+
+    if (!authenticatedUserId) {
+      return NextResponse.json(
+        { error: "Authentication required" },
+        { status: 401 }
+      );
+    }
+
     const body = await req.json();
-    const { userId, partyId, planType, provider } = body as {
-      userId: string;
+    const { partyId, planType, provider } = body as {
       partyId?: string;
       planType: PlanType;
       provider: "mercadopago" | "lemonsqueezy";
     };
 
-    if (!userId || !planType || !provider) {
+    if (!planType || !ALLOWED_PLANS.includes(planType) || !provider) {
       return NextResponse.json(
-        { error: "Missing userId, planType, or provider" },
+        { error: "Invalid planType or provider" },
         { status: 400 }
       );
     }
 
-    const origin = req.headers.get("origin") || "http://localhost:3000";
+    const appUrl = (
+      process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"
+    ).replace(/\/$/, "");
 
-    // 1. Mercado Pago Checkout Pro (ARS / Local)
-    if (
-      provider === "mercadopago" &&
-      process.env.MERCADOPAGO_ACCESS_TOKEN
-    ) {
+    if (provider === "mercadopago" && process.env.MERCADOPAGO_ACCESS_TOKEN) {
       const mpPrices: Record<PlanType, number> = {
         party_pass_24h: 9900,
         pro_monthly: 29000,
@@ -38,16 +61,20 @@ export async function POST(req: NextRequest) {
             title: `TailoredPlay Host Pass (${planType})`,
             quantity: 1,
             currency_id: "ARS",
-            unit_price: mpPrices[planType] || 9900,
+            unit_price: mpPrices[planType],
           },
         ],
-        external_reference: JSON.stringify({ userId, partyId, planType }),
+        external_reference: JSON.stringify({
+          userId: authenticatedUserId,
+          partyId,
+          planType,
+        }),
         back_urls: {
-          success: partyId ? `${origin}` : `${origin}`,
-          failure: `${origin}`,
+          success: appUrl,
+          failure: appUrl,
         },
         auto_return: "approved",
-        notification_url: `${origin}/api/webhooks/payment?provider=mercadopago`,
+        notification_url: `${appUrl}/api/webhooks/payment?provider=mercadopago`,
       };
 
       const mpRes = await fetch(
@@ -69,28 +96,17 @@ export async function POST(req: NextRequest) {
           reference: mpData.id,
         });
       }
+
+      return NextResponse.json(
+        { error: "Mercado Pago checkout creation failed" },
+        { status: 502 }
+      );
     }
 
-    // 2. Lemon Squeezy Checkout (USD / Global B2B)
-    if (
-      provider === "lemonsqueezy" &&
-      process.env.LEMONSQUEEZY_API_KEY &&
-      process.env.LEMONSQUEEZY_STORE_ID
-    ) {
-      // Returns live Lemon Squeezy checkout URL when configured
-      return NextResponse.json({
-        checkoutUrl: null,
-        reference: `ls_${planType}_${Date.now()}`,
-        sandbox: true,
-      });
-    }
-
-    // 3. Local / Sandbox Instant Grant fallback when payment gateway keys are empty
-    return NextResponse.json({
-      checkoutUrl: null,
-      reference: `sandbox_${provider}_${planType}_${Date.now()}`,
-      sandbox: true,
-    });
+    return NextResponse.json(
+      { error: "Selected payment provider is not configured" },
+      { status: 503 }
+    );
   } catch (err) {
     console.error("[/api/checkout] Error:", err);
     return NextResponse.json(

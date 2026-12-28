@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { PartyMessage, Profile } from "@/types/database";
+import { generateAvatarUrl } from "@/lib/identity";
 import { ChevronRight, MessageSquare, Send } from "lucide-react";
 
 interface PartyChatDrawerProps {
@@ -98,7 +99,7 @@ export function PartyChatDrawer({
                   m.profile?.avatar_url ||
                   (isMe
                     ? currentUser.avatar_url
-                    : `https://api.dicebear.com/9.x/bottts-neutral/svg?seed=${m.user_id}`);
+                    : generateAvatarUrl(m.profile?.username || m.user_id));
 
                 return (
                   <div

@@ -50,17 +50,44 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       ensureAnonymousOrCurrentProfile(),
       getMonetizationSettings(),
     ]);
-    setProfile(p);
-    setMonetization(m);
+    setProfile((prev) =>
+      prev && JSON.stringify(prev) === JSON.stringify(p) ? prev : p
+    );
+    setMonetization((prev) =>
+      JSON.stringify(prev) === JSON.stringify(m) ? prev : m
+    );
     setIsLoading(false);
   }, []);
 
   useEffect(() => {
-    refreshState();
-    const unsub = subscribeToPlatformEvents(() => {
-      refreshState();
+    let cancelled = false;
+    (async () => {
+      const [p, m] = await Promise.all([
+        ensureAnonymousOrCurrentProfile(),
+        getMonetizationSettings(),
+      ]);
+      if (cancelled) return;
+      setProfile((prev) =>
+        prev && JSON.stringify(prev) === JSON.stringify(p) ? prev : p
+      );
+      setMonetization((prev) =>
+        JSON.stringify(prev) === JSON.stringify(m) ? prev : m
+      );
+      setIsLoading(false);
+    })();
+
+    const unsub = subscribeToPlatformEvents((packet) => {
+      if (
+        packet.type === "STORE_UPDATED" &&
+        (packet.key === "tp_profiles_v1" || packet.key === "tp_monetization_v1")
+      ) {
+        void refreshState();
+      }
     });
-    return unsub;
+    return () => {
+      cancelled = true;
+      unsub();
+    };
   }, [refreshState]);
 
   const randomizeIdentity = useCallback(async () => {

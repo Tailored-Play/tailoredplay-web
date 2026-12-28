@@ -34,6 +34,7 @@ export default function HomePage() {
   const [meetingUrl, setMeetingUrl] = useState<string>("");
   const [inviteCodeInput, setInviteCodeInput] = useState<string>("");
   const [isCreating, setIsCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
 
   useEffect(() => {
@@ -49,16 +50,25 @@ export default function HomePage() {
     );
   }, [games, targetPlayers, targetDurationMins]);
 
+  const [nowMs, setNowMs] = useState<number>(0);
+
+  useEffect(() => {
+    const t = setTimeout(() => setNowMs(Date.now()), 0);
+    return () => clearTimeout(t);
+  }, [profile?.ad_free_until]);
+
   const isHostAdFree = Boolean(
     !monetization.ads_enabled_globally ||
       (profile?.ad_free_until &&
-        new Date(profile.ad_free_until).getTime() > Date.now())
+        nowMs > 0 &&
+        new Date(profile.ad_free_until).getTime() > nowMs)
   );
 
   const handleCreateParty = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile) return;
     setIsCreating(true);
+    setCreateError(null);
     try {
       const party = await createParty({
         hostProfile: profile,
@@ -68,6 +78,10 @@ export default function HomePage() {
         voiceRoomUrl: meetingUrl.trim() || undefined,
       });
       router.push(`/party/${party.invite_code}`);
+    } catch (err) {
+      setCreateError(
+        err instanceof Error ? err.message : "Could not create party room."
+      );
     } finally {
       setIsCreating(false);
     }
@@ -89,6 +103,12 @@ export default function HomePage() {
         isHost={true}
         onOpenUpgradeModal={() => setIsUpgradeModalOpen(true)}
       />
+
+      {createError && (
+        <div className="mb-4 rounded-2xl border border-rose-500/40 bg-rose-500/15 px-4 py-3 text-xs font-medium text-rose-200">
+          {createError}
+        </div>
+      )}
 
       {/* Hero Section */}
       <div className="mt-4 grid gap-8 lg:grid-cols-12 lg:items-start">
@@ -144,7 +164,10 @@ export default function HomePage() {
               {/* Player Amount Selector */}
               <div>
                 <div className="flex items-center justify-between">
-                  <label className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-300">
+                  <label
+                    htmlFor="target-players-slider"
+                    className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-300"
+                  >
                     <Users className="h-4 w-4 text-indigo-400" />
                     <span>Expected Player Amount</span>
                   </label>
@@ -154,6 +177,7 @@ export default function HomePage() {
                 </div>
 
                 <input
+                  id="target-players-slider"
                   type="range"
                   min={1}
                   max={30}
@@ -206,13 +230,17 @@ export default function HomePage() {
 
               {/* Optional External Call Link */}
               <div>
-                <label className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-400">
+                <label
+                  htmlFor="home-meeting-url"
+                  className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-400"
+                >
                   <Video className="h-3.5 w-3.5 text-slate-500" />
                   <span>
                     Optional Zoom / Google Meet / Teams Link (Shown in Lobby)
                   </span>
                 </label>
                 <input
+                  id="home-meeting-url"
                   type="url"
                   value={meetingUrl}
                   onChange={(e) => setMeetingUrl(e.target.value)}
@@ -253,7 +281,11 @@ export default function HomePage() {
               special invite link directly).
             </p>
             <div className="mt-4 flex gap-2">
+              <label htmlFor="join-invite-code" className="sr-only">
+                Party Invite Code
+              </label>
               <input
+                id="join-invite-code"
                 type="text"
                 maxLength={8}
                 value={inviteCodeInput}

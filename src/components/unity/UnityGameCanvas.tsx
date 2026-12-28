@@ -13,34 +13,35 @@ import {
   TailoredUnityEventDetail,
 } from "@/types/database";
 import { AdOverlayController } from "@/components/ads/AdOverlayController";
+import { subscribeToPlatformEvents } from "@/lib/store/platform-store";
+import { generateAvatarUrl } from "@/lib/identity";
 import {
-  notifyBroadcast,
-  subscribeToPlatformEvents,
-} from "@/lib/store/platform-store";
+  broadcastPartyAdBreak,
+  broadcastPartyUnityEvent,
+} from "@/lib/realtime/party-channel";
 import {
   Activity,
   AlertTriangle,
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Cpu,
   FileArchive,
   Keyboard,
   LogOut,
-  Megaphone,
   Play,
   Radio,
   RefreshCw,
   Send,
   ShieldAlert,
   Sliders,
-  Sparkles,
   Trash2,
   Trophy,
   Upload,
   Volume2,
   Wifi,
 } from "lucide-react";
+
+const IS_DEV = process.env.NODE_ENV === "development";
 
 /**
  * Critical WebGL Browser Safeguard #2:
@@ -54,7 +55,6 @@ function useHostAntiThrottle(enabled: boolean) {
 
   useEffect(() => {
     if (!enabled || typeof window === "undefined") {
-      setIsActive(false);
       return;
     }
 
@@ -62,6 +62,7 @@ function useHostAntiThrottle(enabled: boolean) {
     let oscillator: OscillatorNode | null = null;
     let worker: Worker | null = null;
     let workerUrl: string | null = null;
+    let activeTimer: ReturnType<typeof setTimeout> | null = null;
 
     try {
       const AudioContextClass =
@@ -93,12 +94,13 @@ function useHostAntiThrottle(enabled: boolean) {
       const blob = new Blob([workerCode], { type: "application/javascript" });
       workerUrl = URL.createObjectURL(blob);
       worker = new Worker(workerUrl);
-      setIsActive(true);
+      activeTimer = setTimeout(() => setIsActive(true), 0);
     } catch (e) {
       console.warn("[HostAntiThrottle] Web Worker init skipped:", e);
     }
 
     return () => {
+      if (activeTimer) clearTimeout(activeTimer);
       setIsActive(false);
       try {
         oscillator?.stop();
@@ -116,7 +118,7 @@ function useHostAntiThrottle(enabled: boolean) {
     };
   }, [enabled]);
 
-  return isActive;
+  return enabled && isActive;
 }
 
 function classifyUnityZipEntry(entryName: string): {
@@ -218,13 +220,19 @@ function RealUnityBinaryMount({
   const suffix =
     compressionType === "br" ? ".br" : compressionType === "gz" ? ".gz" : "";
 
-  const { unityProvider, sendMessage, isLoaded, loadingProgression, unload } =
-    useUnityContext({
-      loaderUrl: `${cleanBase}/${prefix}.loader.js`,
-      dataUrl: `${cleanBase}/${prefix}.data${suffix}`,
-      frameworkUrl: `${cleanBase}/${prefix}.framework.js${suffix}`,
-      codeUrl: `${cleanBase}/${prefix}.wasm${suffix}`,
-    });
+  const {
+    unityProvider,
+    sendMessage,
+    isLoaded,
+    loadingProgression,
+    initialisationError,
+    unload,
+  } = useUnityContext({
+    loaderUrl: `${cleanBase}/${prefix}.loader.js`,
+    dataUrl: `${cleanBase}/${prefix}.data${suffix}`,
+    frameworkUrl: `${cleanBase}/${prefix}.framework.js${suffix}`,
+    codeUrl: `${cleanBase}/${prefix}.wasm${suffix}`,
+  });
 
   useEffect(() => {
     onSendMessageReady(
@@ -241,16 +249,44 @@ function RealUnityBinaryMount({
     );
   }, [isLoaded, sendMessage, unload, onSendMessageReady]);
 
+  if (initialisationError) {
+    return (
+      <div className="flex h-full w-full flex-col items-center justify-center bg-slate-950 p-6 text-center">
+        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-rose-500/40 bg-rose-500/15 text-rose-400">
+          <AlertTriangle className="h-6 w-6" />
+        </div>
+        <h4 className="text-base font-bold text-white">
+          Unable to start game
+        </h4>
+        <p className="mt-1.5 max-w-md text-xs text-slate-400">
+          Your browser could not initialize WebGL for this game. Make sure
+          hardware acceleration is enabled or try refreshing the page.
+        </p>
+        <p className="mt-2 max-w-md rounded-lg bg-slate-900 px-3 py-1.5 font-mono text-[11px] text-rose-300">
+          {String(initialisationError)}
+        </p>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-500"
+        >
+          <RefreshCw className="h-3.5 w-3.5" />
+          <span>Retry</span>
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div className="relative h-full w-full bg-slate-950">
       {!isLoaded && (
         <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-slate-950 p-6 text-center">
           <div className="mb-3 h-10 w-10 animate-spin rounded-full border-4 border-indigo-500 border-t-transparent" />
           <p className="text-sm font-bold text-white">
-            Loading Unity WebGL Runtime ({Math.round(loadingProgression * 100)}%)
+            Loading Game ({Math.round(loadingProgression * 100)}%)
           </p>
           <p className="mt-1 text-xs text-slate-400">
-            Streaming {compressionType === "none" ? "uncompressed" : `${compressionType.toUpperCase()}-compressed`} WebGL assets...
+            Preparing your session...
           </p>
         </div>
       )}
@@ -328,11 +364,12 @@ export function UnityGameCanvas({
   const [bridgeLogs, setBridgeLogs] = useState<
     Array<{ id: string; timestamp: string; direction: "WEB->UNITY" | "UNITY->WEB"; text: string }>
   >([]);
-  const [simScore, setSimScore] = useState<number>(
+  const [simScore, setSimScore] = useState<number>(() =>
     Math.floor(450 + Math.random() * 500)
   );
   const [simRelayCode, setSimRelayCode] = useState<string>(
-    party.network_room_code ||
+    () =>
+      party.network_room_code ||
       `NGO-${party.invite_code}-${Math.floor(10 + Math.random() * 89)}`
   );
   const [simCustomEventText, setSimCustomEventText] = useState<string>(
@@ -415,8 +452,8 @@ export function UnityGameCanvas({
         username: m.profile?.username || "Guest",
         avatarUrl:
           m.profile?.avatar_url ||
-          `https://api.dicebear.com/9.x/bottts-neutral/svg?seed=${m.user_id}`,
-        isHost: m.role === "host",
+          generateAvatarUrl(m.profile?.username || m.user_id),
+        isHost: m.user_id === party.host_id,
       })),
     };
   }, [
@@ -430,9 +467,24 @@ export function UnityGameCanvas({
     members,
   ]);
 
+  // Push updated party roster to Unity whenever members join or leave (H4)
+  useEffect(() => {
+    const bridgeMembers = members.map((m) => ({
+      id: m.user_id,
+      username: m.profile?.username || "Guest",
+      avatarUrl: m.profile?.avatar_url || "",
+      isHost: m.user_id === party.host_id,
+    }));
+    sendMessageRef.current(
+      "TailoredManager",
+      "ReceivePartyMembers",
+      JSON.stringify({ partyMembers: bridgeMembers })
+    );
+  }, [members, party.host_id]);
+
   // Sync ad status updates live to Unity
   useEffect(() => {
-    dispatchToUnity(
+    sendMessageRef.current(
       "TailoredManager",
       "UpdateAdStatus",
       JSON.stringify({
@@ -441,7 +493,7 @@ export function UnityGameCanvas({
         adCooldownSeconds: monetization.midgame_ad_cooldown_seconds ?? 120,
       })
     );
-  }, [isAdFree, isRewardedAdFree, monetization.midgame_ad_cooldown_seconds, dispatchToUnity]);
+  }, [isAdFree, isRewardedAdFree, monetization.midgame_ad_cooldown_seconds]);
 
   // Probe whether real Unity WebGL build exists and detect compression format
   const probeBinary = useCallback(async () => {
@@ -482,8 +534,22 @@ export function UnityGameCanvas({
   }, [game.r2_base_url, game.build_file_prefix]);
 
   useEffect(() => {
-    probeBinary();
+    const timer = setTimeout(() => {
+      void probeBinary();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [probeBinary]);
+
+  const handleSendMessageReady = useCallback(
+    (
+      sendFn: (go: string, method: string, param?: string) => void,
+      unloadFn: () => Promise<void>
+    ) => {
+      sendMessageRef.current = sendFn;
+      unloadRef.current = unloadFn;
+    },
+    []
+  );
 
   // Client-side Hot .zip Drop & Extractor
   const handleHotZipUpload = async (file: File) => {
@@ -607,11 +673,7 @@ export function UnityGameCanvas({
             setAdBreakState({ isOpen: true, placement, adKind: "commercial" });
 
             if (isHost) {
-              notifyBroadcast({
-                type: "PARTY_AD_BREAK_TRIGGERED",
-                partyId: party.id,
-                payload: { placement },
-              });
+              broadcastPartyAdBreak(party.id, placement);
             }
           }
           break;
@@ -630,19 +692,17 @@ export function UnityGameCanvas({
           break;
         }
         case "NotifyGameEnded": {
-          await onNotifyGameEnded();
+          if (isHost) {
+            await onNotifyGameEnded();
+          }
           break;
         }
         case "BroadcastPartyEvent": {
-          notifyBroadcast({
-            type: "UNITY_CUSTOM_EVENT",
-            partyId: party.id,
-            payload: {
-              senderId: currentUser.id,
-              senderName: currentUser.username,
-              eventName: detail.payload?.eventName || "custom",
-              payloadJson: detail.payload?.data || "{}",
-            },
+          broadcastPartyUnityEvent(party.id, {
+            senderId: currentUser.id,
+            senderName: currentUser.username,
+            eventName: detail.payload?.eventName || "custom",
+            payloadJson: detail.payload?.data || "{}",
           });
           break;
         }
@@ -672,7 +732,11 @@ export function UnityGameCanvas({
 
   // Forward incoming Realtime Relay Codes & Custom Party Events to Unity
   useEffect(() => {
-    const unsub = subscribeToPlatformEvents((packet) => {
+    const handlePacket = (packet: {
+      type: string;
+      partyId?: string;
+      payload?: unknown;
+    }) => {
       if (packet.partyId && packet.partyId !== party.id) return;
 
       if (packet.type === "RELAY_CODE_PUBLISHED") {
@@ -688,15 +752,41 @@ export function UnityGameCanvas({
           setAdBreakState({ isOpen: true, placement: plc, adKind: "commercial" });
         }
       } else if (packet.type === "UNITY_CUSTOM_EVENT") {
+        const data = packet.payload as { senderId?: string } | undefined;
+        if (data?.senderId && data.senderId === currentUser.id) return;
         dispatchToUnity(
           "TailoredManager",
           "ReceivePartyEvent",
           JSON.stringify(packet.payload)
         );
       }
-    });
-    return unsub;
-  }, [party.id, isHost, isAdFree, monetization.enable_midgame_ads, dispatchToUnity]);
+    };
+
+    const unsub = subscribeToPlatformEvents(handlePacket);
+    const onRealtimeWindowEvent = (e: Event) => {
+      const detail = (e as CustomEvent).detail as {
+        type: string;
+        partyId?: string;
+        payload?: unknown;
+      };
+      if (detail) handlePacket(detail);
+    };
+    window.addEventListener("TailoredRealtimePartyEvent", onRealtimeWindowEvent);
+    return () => {
+      unsub();
+      window.removeEventListener(
+        "TailoredRealtimePartyEvent",
+        onRealtimeWindowEvent
+      );
+    };
+  }, [
+    party.id,
+    isHost,
+    isAdFree,
+    monetization.enable_midgame_ads,
+    currentUser.id,
+    dispatchToUnity,
+  ]);
 
   // Auto-emit OnUnityReady when in simulator mode
   useEffect(() => {
@@ -816,24 +906,26 @@ export function UnityGameCanvas({
           <span className="font-bold text-white">{game.title}</span>
           <span className="rounded-md border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase text-indigo-300">
             {game.sync_type === "multiplayer_ngo"
-              ? "Unity NGO + Relay"
-              : "Synced Single-Player"}
+              ? "Live Multiplayer"
+              : "Synced Party"}
           </span>
 
-          <span
-            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold ${
-              hasRealBinary
-                ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
-                : "bg-amber-500/15 text-amber-300 border border-amber-500/30"
-            }`}
-          >
-            <Cpu className="h-3 w-3" />
-            <span>
-              {hasRealBinary
-                ? `Real WebGL (${compressionType.toUpperCase()})`
-                : "Bridge Simulator"}
+          {IS_DEV && (
+            <span
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold ${
+                hasRealBinary
+                  ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                  : "bg-amber-500/15 text-amber-300 border border-amber-500/30"
+              }`}
+            >
+              <Cpu className="h-3 w-3" />
+              <span>
+                {hasRealBinary
+                  ? `Real WebGL (${compressionType.toUpperCase()})`
+                  : "Bridge Simulator"}
+              </span>
             </span>
-          </span>
+          )}
 
           <span
             className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold ${
@@ -841,33 +933,32 @@ export function UnityGameCanvas({
                 ? "bg-emerald-500/15 text-emerald-300"
                 : "bg-amber-500/20 text-amber-300"
             }`}
-            title="WebGLInput.captureAllKeyboardInput status"
           >
             <Keyboard className="h-3 w-3" />
             <span>
-              Keys: {keyboardCaptured ? "Captured" : "Released for Chat"}
+              Controls: {keyboardCaptured ? "In-Game" : "Paused for Chat"}
             </span>
           </span>
 
-          {isHost && (
+          {IS_DEV && isHost && (
             <span
               className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold ${
                 antiThrottleActive
                   ? "bg-cyan-500/15 text-cyan-300"
                   : "bg-slate-800 text-slate-400"
               }`}
-              title="Silent Web Audio Oscillator + Web Worker Heartbeat keeps Host NGO loop alive when alt-tabbed"
+              title="Keeps Host connection active while switching browser tabs"
             >
               <Activity className="h-3 w-3" />
               <Volume2 className="h-3 w-3" />
-              <span>Host Anti-Throttle Active</span>
+              <span>Host Background Sync</span>
             </span>
           )}
 
-          {party.network_room_code && (
+          {IS_DEV && party.network_room_code && (
             <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
               <Wifi className="h-3 w-3" />
-              <span>Relay: {party.network_room_code}</span>
+              <span>Room: {party.network_room_code}</span>
             </span>
           )}
         </div>
@@ -917,11 +1008,33 @@ export function UnityGameCanvas({
             baseUrl={game.r2_base_url}
             prefix={game.build_file_prefix || "Build"}
             compressionType={compressionType}
-            onSendMessageReady={(sendFn, unloadFn) => {
-              sendMessageRef.current = sendFn;
-              unloadRef.current = unloadFn;
-            }}
+            onSendMessageReady={handleSendMessageReady}
           />
+        ) : hasRealBinary === null ? (
+          <div className="flex h-full w-full flex-col items-center justify-center bg-slate-950 p-6 text-center">
+            <div className="mb-3 h-10 w-10 animate-spin rounded-full border-4 border-indigo-500 border-t-transparent" />
+            <p className="text-sm font-bold text-white">Preparing {game.title}...</p>
+          </div>
+        ) : !IS_DEV ? (
+          <div className="flex h-full w-full flex-col items-center justify-center bg-slate-950 p-6 text-center">
+            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-500/40 bg-amber-500/15 text-amber-400">
+              <AlertTriangle className="h-6 w-6" />
+            </div>
+            <h4 className="text-base font-bold text-white">
+              {game.title} is temporarily unavailable
+            </h4>
+            <p className="mt-1.5 max-w-md text-xs text-slate-400">
+              We couldn&apos;t reach the game files right now. Please try again in a moment or pick another game from the lobby.
+            </p>
+            <button
+              type="button"
+              onClick={probeBinary}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-500"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>Try Again</span>
+            </button>
+          </div>
         ) : (
           /* High-End Interactive Standby & Warning Screen when no compiled WebGL binary is present */
           <div className="relative flex h-full w-full flex-col justify-between bg-gradient-to-br from-slate-950 via-slate-900 to-amber-950/20 p-6 overflow-y-auto">
@@ -1032,8 +1145,9 @@ export function UnityGameCanvas({
       />
 
       {/* =====================================================================
-          DEV DEBUG TOOLBAR (Always Available)
+          DEV DEBUG TOOLBAR (Development Only — stripped from production bundle)
          ===================================================================== */}
+      {IS_DEV && (
       <div className="rounded-2xl border border-slate-800 bg-slate-900/90 p-4 shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
           <div className="flex items-center gap-2">
@@ -1309,11 +1423,12 @@ export function UnityGameCanvas({
           </div>
         </div>
       </div>
+      )}
 
       {/* =====================================================================
-          PERSISTENT LIVE TWO-WAY BRIDGE INSPECTOR & EVENT LOG
+          PERSISTENT LIVE TWO-WAY BRIDGE INSPECTOR & EVENT LOG (Development Only)
          ===================================================================== */}
-      {showConsole && (
+      {IS_DEV && showConsole && (
         <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4 shadow-xl">
           <div className="mb-2 flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -1374,7 +1489,8 @@ export function UnityGameCanvas({
         </div>
       )}
 
-      {/* Safeguard Info Footer */}
+      {/* Safeguard Info Footer (Development Only) */}
+      {IS_DEV && (
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
         <span className="inline-flex items-center gap-1.5">
           <ShieldAlert className="h-3.5 w-3.5 text-indigo-400" />
@@ -1384,6 +1500,7 @@ export function UnityGameCanvas({
           </span>
         </span>
       </div>
+      )}
     </div>
   );
 }

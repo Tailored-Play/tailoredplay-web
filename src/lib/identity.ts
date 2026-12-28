@@ -46,10 +46,50 @@ export function generateCorporateUsername(): string {
   return `${adj}${animal}${num}`;
 }
 
+const AVATAR_PALETTES: Array<[string, string]> = [
+  ["#4f46e5", "#7c3aed"],
+  ["#0284c7", "#2563eb"],
+  ["#059669", "#0d9488"],
+  ["#d97706", "#ea580c"],
+  ["#db2777", "#9333ea"],
+  ["#0891b2", "#4f46e5"],
+  ["#16a34a", "#0284c7"],
+  ["#e11d48", "#f97316"],
+];
+
+function hashSeed(input: string): number {
+  let hash = 0;
+  for (let i = 0; i < input.length; i++) {
+    hash = (hash * 31 + input.charCodeAt(i)) | 0;
+  }
+  return Math.abs(hash);
+}
+
+/**
+ * Generates a deterministic, self-contained SVG data-URI avatar locally.
+ * Avoids sending player usernames to third-party avatar APIs (corporate privacy).
+ */
 export function generateAvatarUrl(seed: string): string {
-  return `https://api.dicebear.com/9.x/bottts-neutral/svg?seed=${encodeURIComponent(
-    seed
-  )}`;
+  const clean = (seed || "TP").trim();
+  const [c1, c2] = AVATAR_PALETTES[hashSeed(clean) % AVATAR_PALETTES.length];
+  const caps = clean.match(/[A-Z]/g);
+  const initials =
+    caps && caps.length >= 2
+      ? `${caps[0]}${caps[1]}`
+      : clean.slice(0, 2).toUpperCase();
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#g)"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="24" font-weight="700">${initials.replace(/[<>&"']/g, "")}</text></svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+export function isSafeHttpUrl(raw: string | null | undefined): boolean {
+  if (!raw) return false;
+  try {
+    const parsed = new URL(raw.trim());
+    return parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
 }
 
 export function generateInviteCode(length = 6): string {

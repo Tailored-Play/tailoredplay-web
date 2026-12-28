@@ -38,15 +38,15 @@ const BROADCAST_CHANNEL_NAME = "tailoredplay_realtime_sync_v1";
 
 export const DEFAULT_MONETIZATION_SETTINGS: MonetizationSettings = {
   id: 1,
-  ads_enabled_globally: true,
-  enable_web_banners: true,
-  enable_preroll_ads: true,
-  enable_midgame_ads: true,
-  enable_rewarded_ads: true,
+  ads_enabled_globally: false,
+  enable_web_banners: false,
+  enable_preroll_ads: false,
+  enable_midgame_ads: false,
+  enable_rewarded_ads: false,
   midgame_ad_cooldown_seconds: 120,
-  plan_party_pass_enabled: true,
-  plan_pro_monthly_enabled: true,
-  plan_lifetime_enabled: true,
+  plan_party_pass_enabled: false,
+  plan_pro_monthly_enabled: false,
+  plan_lifetime_enabled: false,
   plan_party_pass_grants_rewarded_free: false,
   plan_pro_monthly_grants_rewarded_free: true,
   plan_lifetime_grants_rewarded_free: true,
@@ -56,41 +56,26 @@ export const DEFAULT_MONETIZATION_SETTINGS: MonetizationSettings = {
   pro_monthly_price_ars: 29000,
   lifetime_price_usd: 149.0,
   lifetime_price_ars: 149000,
-  updated_at: new Date().toISOString(),
+  updated_at: "2026-12-27T00:00:00.000Z",
 };
 
 export const SEED_GAMES: Game[] = [
   {
-    id: "game-housemates",
-    slug: "housemates",
-    title: "Housemates",
-    description: "Cooperative interior design party game. Work together with secret aesthetics to furnish the dream flat without breaking house rules.",
-    thumbnail_url: "https://images.unsplash.com/photo-1586023492125-27b2c045efd7?auto=format&fit=crop&w=600&q=80",
+    id: "11111111-1111-4111-8111-111111111101",
+    slug: "abyssal-relics",
+    title: "Abyssal Relics",
+    description:
+      "Dive into a shared deep-sea vault with your team. Push your luck, grab cursed relics, and surface before the pressure closes in.",
+    thumbnail_url: "",
     min_players: 1,
     max_players: 8,
-    ideal_duration_mins: 15,
-    sync_type: "synced_singleplayer",
-    r2_base_url: "/builds/housemates",
+    ideal_duration_mins: 10,
+    sync_type: "multiplayer_ngo",
+    r2_base_url: "/builds/abyssal-relics",
     build_file_prefix: "Build",
     ads_mode: "inherit",
     is_published: true,
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: "game-sands",
-    slug: "sands",
-    title: "Sands of Time",
-    description: "Turn-based temporal deck duel around the ancient Astrolabe. Master time dilation, needle ratchets, and temporal bursts.",
-    thumbnail_url: "https://images.unsplash.com/photo-1509198397868-475647b2a1e5?auto=format&fit=crop&w=600&q=80",
-    min_players: 2,
-    max_players: 8,
-    ideal_duration_mins: 20,
-    sync_type: "synced_singleplayer",
-    r2_base_url: "/builds/sands",
-    build_file_prefix: "Build",
-    ads_mode: "inherit",
-    is_published: true,
-    created_at: new Date().toISOString(),
+    created_at: "2026-12-27T00:00:00.000Z",
   },
 ];
 
@@ -152,6 +137,11 @@ function getBroadcastChannel(): BroadcastChannel | null {
 export function notifyBroadcast(packet: BroadcastEventPacket) {
   const ch = getBroadcastChannel();
   ch?.postMessage(packet);
+  // Never echo gameplay custom events back to the sender tab (Unity filters actions by sender,
+  // but ready/score/state events would be double-processed if echoed).
+  if (packet.type === "UNITY_CUSTOM_EVENT") {
+    return;
+  }
   listeners.forEach((cb) => cb(packet));
 }
 
@@ -184,9 +174,9 @@ function ensureLocalSeed() {
   const existingGames = readLocal<Game[] | null>(STORAGE_KEYS.GAMES, null);
   if (existingGames && existingGames.some((g) => g.id.startsWith("game-uuid-"))) {
     const cleaned = existingGames.filter((g) => !g.id.startsWith("game-uuid-"));
-    writeLocal(STORAGE_KEYS.GAMES, cleaned);
-  } else if (!existingGames) {
-    writeLocal(STORAGE_KEYS.GAMES, []);
+    writeLocal(STORAGE_KEYS.GAMES, cleaned.length > 0 ? cleaned : SEED_GAMES);
+  } else if (!existingGames || existingGames.length === 0) {
+    writeLocal(STORAGE_KEYS.GAMES, SEED_GAMES);
   }
   const existingMonetization = readLocal<MonetizationSettings | null>(
     STORAGE_KEYS.MONETIZATION,
@@ -201,7 +191,19 @@ function ensureLocalSeed() {
 // 1. AUTH & PROFILE API
 // =============================================================================
 
+let inFlightProfilePromise: Promise<Profile> | null = null;
+
 export async function ensureAnonymousOrCurrentProfile(): Promise<Profile> {
+  if (inFlightProfilePromise) {
+    return inFlightProfilePromise;
+  }
+  inFlightProfilePromise = ensureAnonymousOrCurrentProfileImpl().finally(() => {
+    inFlightProfilePromise = null;
+  });
+  return inFlightProfilePromise;
+}
+
+async function ensureAnonymousOrCurrentProfileImpl(): Promise<Profile> {
   ensureLocalSeed();
   const supabase = getSupabaseBrowserClient();
 
@@ -236,24 +238,23 @@ export async function ensureAnonymousOrCurrentProfile(): Promise<Profile> {
       }
 
       const username = generateCorporateUsername();
-      const newProfile: Profile = {
+      const dbProfileRow = {
         id: userId,
         is_anonymous: isAnon,
         username,
         avatar_url: generateAvatarUrl(username),
-        role: "user",
+        role: "user" as const,
         ad_free_until: null,
-        email,
         created_at: new Date().toISOString(),
       };
 
-      await supabase.from("profiles").upsert(newProfile);
-      return newProfile;
+      await supabase.from("profiles").upsert(dbProfileRow);
+      return { ...dbProfileRow, email };
     }
   }
 
   // Local / Demo session (stored per tab via sessionStorage so opening 2 tabs creates Host + Guest!)
-  let sessionUserId =
+  const sessionUserId =
     typeof window !== "undefined"
       ? window.sessionStorage.getItem(STORAGE_KEYS.CURRENT_USER_ID)
       : null;
@@ -540,8 +541,11 @@ export async function getGames(includeUnpublished = false): Promise<Game[]> {
     if (!includeUnpublished) {
       query = query.eq("is_published", true);
     }
-    const { data } = await query;
-    if (data && data.length > 0) return data as Game[];
+    const { data, error } = await query;
+    if (error) {
+      throw new Error(`Failed to load games: ${error.message}`);
+    }
+    return (data || []) as Game[];
   }
 
   const games = readLocal<Game[]>(STORAGE_KEYS.GAMES, SEED_GAMES);
@@ -653,20 +657,28 @@ export async function createParty(params: {
 
   const supabase = getSupabaseBrowserClient();
   if (supabase) {
-    const { data: insertedParty } = await supabase
+    const { data: insertedParty, error: partyError } = await supabase
       .from("parties")
       .insert(newParty)
       .select("*")
       .single();
-    if (insertedParty) {
-      await supabase.from("party_members").upsert({
+    if (partyError || !insertedParty) {
+      throw new Error(
+        `Failed to create party: ${partyError?.message || "Unknown error"}`
+      );
+    }
+    const { error: memberError } = await supabase
+      .from("party_members")
+      .upsert({
         party_id: insertedParty.id,
         user_id: params.hostProfile.id,
         role: "host",
         is_connected: true,
       });
-      return insertedParty as Party;
+    if (memberError) {
+      throw new Error(`Failed to add host to party: ${memberError.message}`);
     }
+    return insertedParty as Party;
   }
 
   const parties = readLocal<Party[]>(STORAGE_KEYS.PARTIES, []);
@@ -684,17 +696,80 @@ export async function getPartyByInviteCode(
   const normalized = inviteCode.trim().toUpperCase();
   const supabase = getSupabaseBrowserClient();
   if (supabase) {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("parties")
       .select("*")
       .eq("invite_code", normalized)
       .maybeSingle();
-    if (data) return data as Party;
+    if (error) {
+      throw new Error(`Failed to load party: ${error.message}`);
+    }
+    return (data as Party) || null;
   }
 
   const parties = readLocal<Party[]>(STORAGE_KEYS.PARTIES, []);
   return (
     parties.find((p) => p.invite_code.toUpperCase() === normalized) || null
+  );
+}
+
+/**
+ * Joins a party by its 6-character invite code.
+ * - In Supabase mode: uses the SECURITY DEFINER RPC `join_party_by_invite_code`
+ *   so private parties cannot be listed, capacity is enforced, and host role is derived on the server.
+ * - In local demo mode: looks up localStorage and adds the member if needed.
+ */
+export async function joinPartyByInviteCode(
+  inviteCode: string,
+  profile: Profile
+): Promise<Party | null> {
+  const normalized = inviteCode.trim().toUpperCase();
+  const supabase = getSupabaseBrowserClient();
+  if (supabase) {
+    const { data, error } = await supabase.rpc("join_party_by_invite_code", {
+      p_invite_code: normalized,
+    });
+    if (error) {
+      throw new Error(error.message);
+    }
+    if (!data || !(data as Party).id) {
+      return null;
+    }
+    return data as Party;
+  }
+
+  const found = await getPartyByInviteCode(normalized);
+  if (!found) return null;
+  await joinPartyAsMember(found, profile);
+  return found;
+}
+
+export async function markMemberDisconnected(
+  partyId: string,
+  userId: string
+): Promise<void> {
+  const supabase = getSupabaseBrowserClient();
+  if (supabase) {
+    await supabase
+      .from("party_members")
+      .update({ is_connected: false })
+      .eq("party_id", partyId)
+      .eq("user_id", userId);
+    return;
+  }
+
+  const members = readLocal<PartyMember[]>(STORAGE_KEYS.PARTY_MEMBERS, []);
+  const target = members.find(
+    (m) => m.party_id === partyId && m.user_id === userId && m.is_connected
+  );
+  if (!target) return;
+  writeLocal(
+    STORAGE_KEYS.PARTY_MEMBERS,
+    members.map((m) =>
+      m.party_id === partyId && m.user_id === userId
+        ? { ...m, is_connected: false }
+        : m
+    )
   );
 }
 
@@ -731,6 +806,11 @@ export async function joinPartyAsMember(
     (m) => m.party_id === party.id && m.user_id === profile.id
   );
 
+  // Skip no-op writes so idle tabs do not trigger storage/broadcast churn.
+  if (exists && exists.is_connected && exists.role === role) {
+    return getPartyMembersWithProfiles(party.id);
+  }
+
   let nextMembers: PartyMember[];
   if (exists) {
     nextMembers = members.map((m) =>
@@ -759,12 +839,15 @@ export async function getPartyMembersWithProfiles(
 ): Promise<PartyMember[]> {
   const supabase = getSupabaseBrowserClient();
   if (supabase) {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("party_members")
       .select("*, profile:profiles(*)")
       .eq("party_id", partyId)
       .order("joined_at", { ascending: true });
-    if (data && data.length > 0) return data as PartyMember[];
+    if (error) {
+      throw new Error(`Failed to load party roster: ${error.message}`);
+    }
+    return (data || []) as PartyMember[];
   }
 
   const members = readLocal<PartyMember[]>(STORAGE_KEYS.PARTY_MEMBERS, []);
@@ -783,20 +866,16 @@ export async function updatePartyState(
 ): Promise<Party | null> {
   const supabase = getSupabaseBrowserClient();
   if (supabase) {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("parties")
       .update(updates)
       .eq("id", partyId)
       .select("*")
       .single();
-    if (data) {
-      notifyBroadcast({
-        type: "PARTY_STATE_CHANGED",
-        partyId,
-        payload: data,
-      });
-      return data as Party;
+    if (error) {
+      throw new Error(`Failed to update party: ${error.message}`);
     }
+    return data as Party;
   }
 
   const parties = readLocal<Party[]>(STORAGE_KEYS.PARTIES, []);
@@ -825,14 +904,46 @@ export async function updatePartyState(
 // 5. SCORES & DUAL LEADERBOARD API
 // =============================================================================
 
-export async function submitPlayerScore(params: {
+interface SubmitScoreParams {
   partyId: string;
   gameId: string;
   userId: string;
   roundNumber: number;
   scoreValue: number;
   metadata?: Record<string, unknown>;
-}): Promise<ScoreEntry> {
+}
+
+export async function submitPlayerScore(
+  params: SubmitScoreParams
+): Promise<ScoreEntry> {
+  const supabase = getSupabaseBrowserClient();
+  if (supabase) {
+    const { data, error } = await supabase.rpc("submit_party_score", {
+      p_party_id: params.partyId,
+      p_game_id: params.gameId,
+      p_round_number: params.roundNumber,
+      p_score_value: params.scoreValue,
+      p_metadata: params.metadata || {},
+    });
+    if (error || !data) {
+      throw new Error(
+        `Failed to submit score: ${error?.message || "Unknown error"}`
+      );
+    }
+    return data as ScoreEntry;
+  }
+
+  // Local multi-tab mode: tabs take turns so simultaneous end-of-match writes don't clobber each other.
+  return typeof navigator !== "undefined" && navigator.locks
+    ? await navigator.locks.request("tp_scores_write", async () => {
+        const saved = saveScoreLocally(params);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        return saved;
+      })
+    : saveScoreLocally(params);
+}
+
+function saveScoreLocally(params: SubmitScoreParams): ScoreEntry {
   const allScores = readLocal<ScoreEntry[]>(STORAGE_KEYS.SCORES, []);
 
   // Upsert score for this (partyId, gameId, roundNumber, userId) and recompute normalized party points
@@ -885,26 +996,21 @@ export async function submitPlayerScore(params: {
 
   writeLocal(STORAGE_KEYS.SCORES, normalizedScores);
 
-  const finalEntry =
-    normalizedScores.find((s) => s.id === entry.id) || entry;
-
-  const supabase = getSupabaseBrowserClient();
-  if (supabase) {
-    await supabase.from("scores").insert(finalEntry);
-  }
-
-  return finalEntry;
+  return normalizedScores.find((s) => s.id === entry.id) || entry;
 }
 
 export async function getPartyScores(partyId: string): Promise<ScoreEntry[]> {
   const supabase = getSupabaseBrowserClient();
   if (supabase) {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("scores")
       .select("*, profile:profiles(*), game:games(*)")
       .eq("party_id", partyId)
       .order("score_value", { ascending: false });
-    if (data && data.length > 0) return data as ScoreEntry[];
+    if (error) {
+      throw new Error(`Failed to load scores: ${error.message}`);
+    }
+    return (data || []) as ScoreEntry[];
   }
 
   const scores = readLocal<ScoreEntry[]>(STORAGE_KEYS.SCORES, []);
@@ -958,12 +1064,15 @@ export async function getPartyMessages(
 ): Promise<PartyMessage[]> {
   const supabase = getSupabaseBrowserClient();
   if (supabase) {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("party_messages")
       .select("*, profile:profiles(*)")
       .eq("party_id", partyId)
       .order("created_at", { ascending: true });
-    if (data && data.length > 0) return data as PartyMessage[];
+    if (error) {
+      throw new Error(`Failed to load messages: ${error.message}`);
+    }
+    return (data || []) as PartyMessage[];
   }
 
   const messages = readLocal<PartyMessage[]>(STORAGE_KEYS.MESSAGES, []);
@@ -994,7 +1103,15 @@ export async function sendPartyMessage(params: {
 
   const supabase = getSupabaseBrowserClient();
   if (supabase) {
-    await supabase.from("party_messages").insert(msg);
+    const { data, error } = await supabase
+      .from("party_messages")
+      .insert(msg)
+      .select("*")
+      .single();
+    if (error) {
+      throw new Error(`Failed to send message: ${error.message}`);
+    }
+    return data as PartyMessage;
   }
 
   const messages = readLocal<PartyMessage[]>(STORAGE_KEYS.MESSAGES, []);

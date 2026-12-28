@@ -2,7 +2,6 @@
 
 import React, { useState } from "react";
 import { MonetizationSettings, PlanType, Profile } from "@/types/database";
-import { grantHostEntitlement } from "@/lib/store/platform-store";
 import {
   CheckCircle2,
   CreditCard,
@@ -28,7 +27,6 @@ export function HostUpgradeModal({
   hostProfile,
   partyId,
   monetization,
-  onEntitlementGranted,
 }: HostUpgradeModalProps) {
   const [selectedPlan, setSelectedPlan] = useState<PlanType>("party_pass_24h");
   const [provider, setProvider] = useState<"lemonsqueezy" | "mercadopago">(
@@ -103,26 +101,17 @@ export function HostUpgradeModal({
 
       const data = await response.json();
 
+      if (!response.ok) {
+        setFeedback(data.error || "Payments are not currently available.");
+        return;
+      }
+
       if (data.checkoutUrl) {
         window.location.href = data.checkoutUrl;
         return;
       }
 
-      // Sandbox / instant grant when payment gateway keys are in local dev mode
-      await grantHostEntitlement({
-        userId: hostProfile.id,
-        planType: selectedPlan,
-        provider,
-        externalReference: data.reference || `sandbox_${Date.now()}`,
-      });
-
-      await onEntitlementGranted();
-      setFeedback(
-        "Host Ad-Free Pass activated! Ads are now disabled for everyone in your party."
-      );
-      setTimeout(() => {
-        onClose();
-      }, 1200);
+      setFeedback("Checkout is not currently enabled.");
     } catch (err) {
       console.error("[HostUpgradeModal] Checkout error:", err);
       setFeedback("Failed to process checkout. Please try again.");
@@ -133,7 +122,7 @@ export function HostUpgradeModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-md">
-      <div className="relative w-full max-w-xl rounded-3xl border border-amber-500/30 bg-slate-900 p-6 text-slate-100 shadow-2xl">
+      <div className="relative max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl border border-amber-500/30 bg-slate-900 p-6 text-slate-100 shadow-2xl">
         <button
           onClick={onClose}
           className="absolute right-4 top-4 rounded-xl p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
