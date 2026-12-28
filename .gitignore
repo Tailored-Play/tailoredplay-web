@@ -48,3 +48,6 @@ next-env.d.ts
 # Unity web builds, exported from the game projects
 /public/builds/*/Build.*
 /public/builds/*/WebGL_Temp.*
+
+# copies of real data, never commit
+/supabase/backups/

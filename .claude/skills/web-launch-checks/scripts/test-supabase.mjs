@@ -151,7 +151,7 @@ async function rest(req, url, body) {
       `select to_jsonb(r) r from ${id(table)}(${list}) r`,
       args.map(([, v]) => v)
     );
-    return table === "admin_find_people"
+    return ["admin_find_people", "admin_list_orders"].includes(table)
       ? rows.map((x) => x.r)
       : (rows[0]?.r ?? null);
   }

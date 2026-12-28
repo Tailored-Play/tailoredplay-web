@@ -14,6 +14,7 @@ const quote = async (user, plan, code) =>
   (await as(user, `select quote_pass('${plan}', ${code ? `'${code}'` : "null"}) q`))[0].q;
 const order = async (user, plan, code) =>
   (await as(user, `select * from create_pass_order('${plan}', ${code ? `'${code}'` : "null"})`))[0];
+const start = async (user, id) => (await as(user, `select * from start_pass('${id}')`))[0];
 const daysLeft = async (user) => {
   const { ad_free_until } = await one(`select ad_free_until from profiles where id = '${user}'`);
   return ad_free_until ? Math.round((new Date(ad_free_until) - Date.now()) / DAY) : 0;
@@ -79,11 +80,14 @@ test("a pass that is not on sale cannot be bought", async () => {
   await assert.rejects(order(BUYER, "lifetime"), /not on sale/);
 });
 
-test("a free code gives the pass at once, one time", async () => {
+test("a free code gives a pass that waits for its owner, one time", async () => {
   const o = await order(FRIEND, "party_pass_24h", "FREEDAY");
   assert.equal(o.status, "paid");
   assert.equal(Number(o.amount_ars), 0);
-  assert.equal(await daysLeft(FRIEND), 1);
+  assert.equal(await daysLeft(FRIEND), 0);
+  await start(FRIEND, o.id);
+  await start(FRIEND, o.id);
+  assert.equal(await daysLeft(FRIEND), 1, "starting twice must not add time");
   assert.equal((await quote(FRIEND, "party_pass_24h", "FREEDAY")).code_error, "already_used");
   assert.equal((await quote(BUYER, "party_pass_24h", "FREEDAY")).code_error, "used_up");
 });
@@ -101,18 +105,63 @@ test("payment gives the pass once, stacks, and a refund removes only that part",
   assert.equal(first.status, "pending");
   assert.equal(await daysLeft(BUYER), 0);
   const pay = (id, ref) => asServer(`select complete_pass_order('${id}', '${ref}') r`);
+  await assert.rejects(start(BUYER, first.id), /cannot be started/);
   await pay(first.id, "MP1");
   await pay(first.id, "MP1");
+  assert.equal(await daysLeft(BUYER), 0, "a paid pass waits");
+  await assert.rejects(start(FRIEND, first.id), /Unknown pass/);
+  await start(BUYER, first.id);
   assert.equal(await daysLeft(BUYER), 1);
 
   const second = await order(BUYER, "pro_monthly", "HALF");
   await pay(second.id, "MP2");
+  await start(BUYER, second.id);
   assert.equal(await daysLeft(BUYER), 31);
 
   await asServer(`select refund_pass_order('${second.id}')`);
   assert.equal(await daysLeft(BUYER), 1);
   await pay(second.id, "MP2");
   assert.equal(await daysLeft(BUYER), 1, "a late payment notice must not undo a refund");
+});
+
+const withdraw = async (user, id) => (await as(user, `select withdraw_pass('${id}') c`))[0].c;
+const paidOrder = async (ref) => {
+  const o = await order(BUYER, "party_pass_24h");
+  await asServer(`select complete_pass_order('${o.id}', '${ref}')`);
+  return o.id;
+};
+
+test("a pass that was not started can be returned, and then not started", async () => {
+  const id = await paidOrder("MP3");
+  await assert.rejects(withdraw(FRIEND, id), /Unknown pass/);
+  const code = await withdraw(BUYER, id);
+  assert.match(code, /^TP-[0-9A-F]{8}$/);
+  assert.equal(await withdraw(BUYER, id), code, "asking again gives the same code");
+  await assert.rejects(start(BUYER, id), /cannot be started/);
+  await asServer(`select refund_pass_order('${id}')`);
+  assert.equal((await one(`select status from cancellation_requests where code = '${code}'`)).status, "done");
+});
+
+test("a started or old pass cannot be returned", async () => {
+  const id = await paidOrder("MP4");
+  const old = await paidOrder("MP5");
+  await start(BUYER, id);
+  await assert.rejects(withdraw(BUYER, id), /already started/);
+  await db.exec(`update pass_orders set paid_at = now() - interval '15 days' where id = '${old}'`);
+  await assert.rejects(withdraw(BUYER, old), /time to return/);
+});
+
+test("anyone can ask to cancel, and only they and admins can read it", async () => {
+  const [{ c }] = await as(GUEST, "select submit_cancellation('service_end', 'someone@example.com', 'bye') c");
+  assert.match(c, /^TP-/);
+  assert.equal((await as(GUEST, `select * from cancellation_requests where code = '${c}'`)).length, 1);
+  assert.equal((await as(FRIEND, "select * from cancellation_requests")).length, 0);
+  await assert.rejects(as(GUEST, "select submit_cancellation('service_end', 'no-email', '')"), /email/);
+  for (let i = 0; i < 4; i++) await as(GUEST, "select submit_cancellation('withdrawal', 'someone@example.com', '')");
+  await assert.rejects(as(GUEST, "select submit_cancellation('withdrawal', 'someone@example.com', '')"), /Too many/);
+  const [r] = await as(ADMIN, `select id from cancellation_requests where code = '${c}'`);
+  await as(ADMIN, `select admin_answer_request('${r.id}', 'done', 'ok')`);
+  assert.ok((await as(ADMIN, "select * from admin_list_orders()")).length > 0);
 });
 
 test("admins can grant and remove passes, and find people by email", async () => {
@@ -134,6 +183,10 @@ const forbidden = {
   "price for someone else": `select price_pass('${FRIEND}', 'lifetime', null)`,
   "create a code": "insert into promo_codes (code, percent_off) values ('MINE', 90)",
   "give themselves a discount": `insert into user_discounts (user_id, percent_off) values ('${BUYER}', 99)`,
+  "list everyone's orders": "select * from admin_list_orders()",
+  "refund themselves": "select refund_pass_order(gen_random_uuid())",
+  "mark a used pass as unused": "select admin_answer_request(gen_random_uuid(), 'done', '')",
+  "write a request directly": "insert into cancellation_requests (code, kind, email) values ('X', 'withdrawal', 'a@b.c')",
   "write an order": `insert into pass_orders (user_id, plan_type, list_price_ars, amount_ars, status) values ('${BUYER}', 'lifetime', 1, 0, 'paid')`,
 };
 for (const [name, sql] of Object.entries(forbidden)) {
