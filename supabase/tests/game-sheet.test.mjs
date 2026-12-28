@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  applyFields, changedFields, checkChatRules, checkFields, checkGame, missingParts, NEW_GAME, onlyChanges, readSheet, toSheet,
+  applyFields, changedFields, checkChatRules, checkFields, checkGame, conflicts, missingParts, NEW_GAME, onlyChanges, readSheet, toSheet,
 } from "../../src/lib/game-sheet.ts";
 import { findUnityBuild } from "../../src/lib/unity-zip.ts";
 
@@ -56,6 +56,14 @@ test("a draft keeps only what it changes", () => {
     slug: "deep-cards", max_players: 7, translations: { es: { tagline: "Otra." } },
   });
   assert.equal(checkFields({ title: "Emoji 🎲 and\nlines" }).length, 0);
+});
+
+test("a change that somebody else also made is noticed", () => {
+  const base = applyFields(NEW_GAME, readSheet(FULL, TAGS).fields);
+  const theirs = applyFields(base, { max_players: 9, tagline: "Same", translations: { es: { tagline: "Suya" } } });
+  assert.deepEqual(conflicts(base, { max_players: 5, tagline: "Same", title: "New" }, theirs), ["max_players"]);
+  assert.deepEqual(conflicts(base, { translations: { es: { tagline: "Mía" } } }, theirs), ["es.tagline"]);
+  assert.deepEqual(conflicts(base, { translations: { es: { description: "Mía" } } }, theirs), []);
 });
 
 test("mistakes are named", () => {

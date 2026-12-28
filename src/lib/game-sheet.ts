@@ -87,6 +87,8 @@ export const NEW_GAME: GameFields = {
 type Check = (value: unknown) => string | null;
 /** Control characters and broken emoji, which the database refuses. */
 const UNSAVABLE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ud800-\udfff]/u;
+/** Whether the database can keep a text. */
+export const isSavable = (value: string) => !UNSAVABLE.test(value);
 const text =
   (max: number): Check =>
   (v) =>
@@ -417,4 +419,14 @@ export function onlyChanges(before: GameFields, fields: Partial<GameFields>): Pa
     kept.translations = { es: Object.fromEntries(es) };
   }
   return kept;
+}
+
+/** What two people changed in different ways since `base`, so neither undoes the other unseen. */
+export function conflicts(base: GameFields, mine: Partial<GameFields>, theirs: GameFields): string[] {
+  const parts = (fields: Partial<GameFields>) => {
+    const { translations, ...rest } = onlyChanges(base, fields);
+    return { ...rest, ...Object.fromEntries(Object.entries(translations?.es ?? {}).map(([k, v]) => [`es.${k}`, v])) };
+  };
+  const [a, b] = [parts(mine), parts(theirs)] as Array<Record<string, unknown>>;
+  return Object.keys(a).filter((key) => key in b && plain(a[key]) !== plain(b[key]));
 }

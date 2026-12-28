@@ -6,6 +6,7 @@ import { Check, Choice, Count, FileButton, Status, Text } from "@/components/adm
 import { TagPicker } from "@/components/admin/TagPicker";
 import { GamePicture } from "@/components/games/GameCard";
 import {
+  applyFields,
   changedFields,
   CHAT_LIMITS,
   CHAT_MOMENTS,
@@ -13,9 +14,10 @@ import {
   GameFields,
   missingParts,
   NEW_GAME,
+  onlyChanges,
   toSlug,
 } from "@/lib/game-sheet";
-import { getTags, saveGame } from "@/lib/store/platform-store";
+import { getGames, getTags, saveGame } from "@/lib/store/platform-store";
 import { findUnityBuild, readGamePack, UnityBuildFile } from "@/lib/unity-zip";
 import { newVersion, shrinkImage, uploadGameFile, uploadImage } from "@/lib/upload";
 import { useUnsavedGuard } from "@/lib/use-unsaved-guard";
@@ -107,6 +109,8 @@ export interface OpenGame {
   build: UnityBuildFile[];
   /** Says where the values came from. Shows what they change. */
   source?: string;
+  /** These values are nowhere else yet, so closing the form loses them. */
+  isUnsaved?: boolean;
 }
 
 /** Whether the page of the game will find a build there. */
@@ -141,7 +145,10 @@ export function GameForm({
   const [isBusy, setIsBusy] = useState(false);
 
   const isDirty =
-    draft !== game.fields || build !== game.build || isPublished !== (live?.is_published ?? false);
+    game.isUnsaved ||
+    build !== game.build ||
+    changedFields(game.fields, draft).length > 0 ||
+    isPublished !== (live?.is_published ?? false);
   useUnsavedGuard(
     isBusy
       ? "This game is still being saved, and leaving does not stop it. Leave anyway?"
@@ -204,8 +211,8 @@ export function GameForm({
       onTags(tagsNow);
       const mistakes = checkGame(next, tagsNow.map((tag) => tag.slug));
       if (mistakes.length) return say("The game was not saved. It has mistakes:", mistakes);
-      const isNewAddress = next.r2_base_url !== live?.r2_base_url && !build.length;
-      if (isPublished && !next.coming_soon && isNewAddress && !(await hasBuild(next))) {
+      const isPlayable = live?.is_published && !live.coming_soon && live.r2_base_url === next.r2_base_url;
+      if (isPublished && !next.coming_soon && !isPlayable && !build.length && !(await hasBuild(next))) {
         return say("The game was not saved: there is no Unity build at the address below. Choose the zip instead.");
       }
       if (build.length) {
@@ -217,11 +224,17 @@ export function GameForm({
         next.build_file_prefix = "Build";
       }
       // Only what changed is sent, so nothing else on the site can be undone by this form
-      const changes = Object.fromEntries(
+      const changes: Partial<GameFields> = Object.fromEntries(
         (live ? changedFields(live, next) : (Object.keys(NEW_GAME) as Array<keyof GameFields>))
           .filter((key) => live || key !== "tags" || next.tags.length)
           .map((key) => [key, next[key]])
       );
+      if (live && changes.translations) {
+        // All Spanish texts share one column: keep those that changed elsewhere meanwhile
+        const now = (await getGames(true)).find((g) => g.id === live.id) ?? live;
+        const mine = onlyChanges(live, { translations: next.translations });
+        changes.translations = applyFields<GameFields>(now, mine).translations;
+      }
       await saveGame({
         ...changes,
         ...(live && { id: live.id }),
@@ -245,7 +258,7 @@ export function GameForm({
       onSubmit={handleSave}
       // Enter in a text would save a published game half written
       onKeyDown={(e) => {
-        if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault();
+        if (e.key === "Enter" && e.target instanceof HTMLInputElement && e.target.type !== "file") e.preventDefault();
       }}
       className="space-y-6"
     >

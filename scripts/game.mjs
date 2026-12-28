@@ -8,7 +8,7 @@ import { parseArgs } from "node:util";
 
 // Node reads the site's own TypeScript, and says so each time
 process.removeAllListeners("warning");
-const { applyFields, checkGame, missingParts, NEW_GAME, onlyChanges, readSheet } = await import("../src/lib/game-sheet.ts");
+const { applyFields, checkGame, conflicts, missingParts, NEW_GAME, onlyChanges, readSheet } = await import("../src/lib/game-sheet.ts");
 const { findUnityBuild } = await import("../src/lib/unity-zip.ts");
 
 const HELP = `Commands, from the website's folder:
@@ -208,6 +208,16 @@ const commands = {
     const base = existsSync(pulled) ? readSheet(JSON.parse(await readFile(pulled, "utf8"))).fields : null;
     const fields =
       base?.slug === pack.fields.slug ? onlyChanges(applyFields(NEW_GAME, base), pack.fields) : pack.fields;
+    if (fields !== pack.fields) {
+      const { sheet } = await ask(`/api/agent/games?slug=${encodeURIComponent(fields.slug)}`);
+      const before = applyFields(NEW_GAME, base);
+      const both = conflicts(before, fields, applyFields(before, readSheet(sheet).fields));
+      if (both.length) {
+        throw new Stop(`The site changed since you pulled this sheet: ${both.join(", ")}. Pull it again to a new folder and redo your changes there.`);
+      }
+    } else if (!pack.isNew) {
+      console.log("This sheet was not pulled from the site, so every value in it that differs counts as a change.");
+    }
 
     if (pictures.size) {
       const names = [...pictures.keys()];

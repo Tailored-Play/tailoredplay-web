@@ -77,7 +77,13 @@ export function TagsPanel() {
     void run(async () => {
       await saveTag(
         old
-          ? { id: old.id, ...texts, ...(old.category !== draft.category && place) }
+          ? {
+              id: old.id,
+              // Only what changed here, in case the other name changed in another tab
+              ...(old.name !== texts.name && { name }),
+              ...(old.name_es !== texts.name_es && { name_es: texts.name_es }),
+              ...(old.category !== draft.category && place),
+            }
           : { slug, ...texts, ...place }
       );
       return `${name} is saved.`;

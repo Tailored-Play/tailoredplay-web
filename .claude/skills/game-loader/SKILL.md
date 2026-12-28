@@ -18,6 +18,7 @@ do not write to the `games` table directly.
 4. `node scripts/game.mjs check <folder>` until it finds nothing wrong.
 5. `node scripts/game.mjs send <folder> --note "what changed and why" --author "who you are"`.
 6. Tell Ale that the draft is waiting. A second draft for the same game replaces the first.
+   Pull again for the next task: `send` stops when the site changed the same fields meanwhile.
 
 Needs `GAME_LOADER_KEY` in the website's `.env.local`, the same value as on the site. Ale puts it there: never ask
 for it in a message, print it or commit it. Without a key, `check` still works, and Ale can load the pack by hand:

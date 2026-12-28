@@ -120,6 +120,7 @@ export function GamesPanel() {
         fields: applyFields<GameFields>(live ?? NEW_GAME, fields),
         build: pack.build,
         source: `Loaded from ${file.name}.`,
+        isUnsaved: true,
       });
     }, "Could not load the pack");
 

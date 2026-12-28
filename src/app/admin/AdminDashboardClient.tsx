@@ -32,7 +32,7 @@ export default function AdminDashboardClient() {
           <button
             key={id}
             type="button"
-            data-leaves
+            data-leaves={tab !== id || undefined}
             aria-current={tab === id ? "page" : undefined}
             onClick={() => setTab(id)}
             className={`btn btn-small ${tab === id ? "btn-ink" : ""}`}

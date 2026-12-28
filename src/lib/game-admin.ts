@@ -14,6 +14,7 @@ export async function saveTag(tag: (Partial<GameTag> & { id: string }) | (Omit<G
   const supabase = getSupabaseBrowserClient();
   if (supabase) {
     const { id, ...columns } = tag;
+    if (!Object.keys(columns).length) return;
     check(
       id
         ? await supabase.from("game_tags").update(columns).eq("id", id)

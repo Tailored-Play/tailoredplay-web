@@ -5,6 +5,7 @@ import {
   checkFields,
   checkGame,
   GameFields,
+  isSavable,
   missingParts,
   NEW_GAME,
   onlyChanges,
@@ -93,6 +94,10 @@ export async function POST(req: Request) {
   }
   if (typeof note !== "string" || note.length > 1000 || typeof author !== "string" || author.length > 80) {
     return Response.json({ error: "note can have 1000 characters and author 80" }, { status: 400 });
+  }
+
+  if (!isSavable(note + author)) {
+    return Response.json({ error: "note or author has hidden characters that cannot be saved" }, { status: 400 });
   }
 
   try {
