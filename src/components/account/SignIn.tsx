@@ -8,7 +8,7 @@ import { useAuth } from "@/providers/AuthProvider";
 
 /** Sign in or create an account, with Google or with a code sent by email. No password. */
 export function SignIn({ reason }: { reason: string }) {
-  const { refreshState } = useAuth();
+  const { profile, refreshState } = useAuth();
   const { t } = useLang();
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -74,7 +74,7 @@ export function SignIn({ reason }: { reason: string }) {
               : t("We could not send the code. Check the address and try again in a minute.", "No pudimos enviar el código. Revisá la dirección y probá en un minuto.")}
           </p>
         )}
-        <button type="submit" disabled={isBusy} className="btn btn-play w-full">
+        <button type="submit" disabled={isBusy || !profile} className="btn btn-play w-full">
           {isBusy
             ? t("One moment...", "Un momento...")
             : kind

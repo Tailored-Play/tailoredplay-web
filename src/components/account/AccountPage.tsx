@@ -35,6 +35,7 @@ export function AccountPage() {
   if (!profile) {
     return (
       <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
+        <h1 className="sr-only">{t("Your account", "Tu cuenta")}</h1>
         <div className="h-96 animate-pulse rounded-3xl bg-surface" />
       </div>
     );

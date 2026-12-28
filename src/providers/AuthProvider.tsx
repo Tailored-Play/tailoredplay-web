@@ -24,6 +24,8 @@ interface AuthContextValue {
   monetization: MonetizationSettings;
   isLoading: boolean;
   isLiveSupabase: boolean;
+  /** Entering as a guest did not work the last time */
+  hasSignInFailed: boolean;
   refreshState: () => Promise<void>;
   randomizeIdentity: () => Promise<void>;
   updateUsername: (newUsername: string) => Promise<void>;
@@ -33,42 +35,48 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
+const loadState = () =>
+  Promise.all([
+    ensureAnonymousOrCurrentProfile().catch((error) => {
+      console.error("[guest]", error);
+      return null;
+    }),
+    getMonetizationSettings(),
+  ]);
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [monetization, setMonetization] = useState<MonetizationSettings>(
     DEFAULT_MONETIZATION_SETTINGS
   );
   const [isLoading, setIsLoading] = useState(true);
+  const [hasSignInFailed, setHasSignInFailed] = useState(false);
   const isLiveSupabase = isSupabaseConfigured();
 
   const refreshState = useCallback(async () => {
-    const [p, m] = await Promise.all([
-      ensureAnonymousOrCurrentProfile(),
-      getMonetizationSettings(),
-    ]);
+    const [p, m] = await loadState();
     setProfile((prev) =>
-      prev && JSON.stringify(prev) === JSON.stringify(p) ? prev : p
+      prev && (!p || JSON.stringify(prev) === JSON.stringify(p)) ? prev : p
     );
     setMonetization((prev) =>
       JSON.stringify(prev) === JSON.stringify(m) ? prev : m
     );
+    setHasSignInFailed(!p);
     setIsLoading(false);
   }, []);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const [p, m] = await Promise.all([
-        ensureAnonymousOrCurrentProfile(),
-        getMonetizationSettings(),
-      ]);
+      const [p, m] = await loadState();
       if (cancelled) return;
       setProfile((prev) =>
-        prev && JSON.stringify(prev) === JSON.stringify(p) ? prev : p
+        prev && (!p || JSON.stringify(prev) === JSON.stringify(p)) ? prev : p
       );
       setMonetization((prev) =>
         JSON.stringify(prev) === JSON.stringify(m) ? prev : m
       );
+      setHasSignInFailed(!p);
       setIsLoading(false);
     })();
 
@@ -111,6 +119,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     await signOutOfStore();
+    setProfile(null);
     await refreshState();
   }, [refreshState]);
 
@@ -128,6 +137,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         monetization,
         isLoading,
         isLiveSupabase,
+        hasSignInFailed,
         refreshState,
         randomizeIdentity,
         updateUsername,

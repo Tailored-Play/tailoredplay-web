@@ -434,7 +434,7 @@ export default function PartyRoomPage() {
   if (!party || !profile) {
     return (
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-        <p role="status" className="sr-only">{t("Opening the party", "Abriendo la fiesta")}</p>
+        <h1 className="sr-only"><span role="status">{t("Opening the party", "Abriendo la fiesta")}</span></h1>
         <div className="h-32 animate-pulse rounded-3xl bg-sun/50" />
         <div className="mt-6 h-96 animate-pulse rounded-3xl bg-surface" />
       </div>

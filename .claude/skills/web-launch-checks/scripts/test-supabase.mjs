@@ -91,10 +91,23 @@ const RPC_TABLES = {
   submit_party_score: "scores",
 };
 
+// The bot check. POST /captcha {"on":true} makes sign-in need a token that was not used before.
+const captcha = { on: false, used: new Set(), log: [] };
+
 async function auth(req, url, body) {
   const path = url.pathname.replace("/auth/v1", "");
   const me = users.get(claims(req).sub);
   const byEmail = (email) => [...users.values()].find((u) => u.email === email);
+
+  // The same calls that Supabase protects. Changing the email (PUT /user) is not one of them.
+  if (captcha.on && ["/signup", "/otp"].includes(path)) {
+    const token = body?.gotrue_meta_security?.captcha_token;
+    captcha.log.push({ path, token });
+    if (!token || captcha.used.has(token)) {
+      return [400, { error_code: "captcha_failed", msg: "captcha protection: request disallowed" }];
+    }
+    captcha.used.add(token);
+  }
 
   if (path === "/signup") {
     const u = {
@@ -298,6 +311,11 @@ http
           return send(200, (await db.query(body.sql)).rows);
         }
         if (url.pathname === "/google") return send(200, Object.assign(google, body));
+        if (url.pathname === "/captcha") {
+          Object.assign(captcha, body, { log: [] });
+          return send(200, {});
+        }
+        if (url.pathname === "/captcha-log") return send(200, captcha.log);
         if (url.pathname === "/net") return send(200, realtime.control(body));
         if (url.pathname.startsWith("/auth")) {
           return send(...(await auth(req, url, body)));

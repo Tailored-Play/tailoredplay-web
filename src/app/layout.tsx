@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Figtree, Gabarito } from "next/font/google";
 import "./globals.css";
 import { THEME_SCRIPT } from "@/lib/theme-script";
+import { HumanCheck } from "@/components/account/HumanCheck";
 import { AuthProvider } from "@/providers/AuthProvider";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
@@ -60,6 +61,7 @@ export default function RootLayout({
             {children}
           </main>
           <Footer />
+          <HumanCheck />
         </AuthProvider>
       </body>
     </html>

@@ -29,6 +29,7 @@ Other agents share this checkout, so test a private copy, not `web/` itself.
 | `game-upload.js` | the admin page uploads a Unity `.zip`; a refused upload keeps the old version. Same setup as `passes-flow.js`, plus the two notes at the top of the file |
 | `game-loader.js` | the private game loader: packs, limits, publishing, tags, chat rules, agent drafts and who is kept out. Its setup is at the top of the file |
 | `google-sign-in.js` | Google sign-in against a stand-in Google: a guest keeps their account, known accounts, same email, cancel, errors, Google off. Same setup as `passes-flow.js`, without the payment values |
+| `human-check.js` | the bot check on guest sign-in and emailed codes, with Cloudflare's real script and test keys (needs internet). Same setup as `google-sign-in.js`, built with `NEXT_PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000BB` |
 | `fake-r2.mjs` | stand-in for the game file storage, port 3058 |
 | `passes-flow.js` | sign-in, promo codes, payment, starting and returning a pass, cancellation requests, refunds and the admin page, end to end against stand-ins |
 

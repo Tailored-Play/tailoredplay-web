@@ -1,5 +1,6 @@
 "use client";
 
+import { getHumanToken } from "@/lib/human-check";
 import { STARTER_TAGS } from "@/lib/game-sheet";
 import { completeGame, SEED_GAMES, sortGames } from "@/lib/games";
 import { HAS_SAMPLE_GAMES, SAMPLE_GAMES, SAMPLE_SHELF } from "@/lib/sample-games";
@@ -203,49 +204,49 @@ async function ensureAnonymousOrCurrentProfileImpl(): Promise<Profile> {
 
     if (!userId) {
       const { data: anonData, error: anonError } =
-        await supabase.auth.signInAnonymously();
-      if (!anonError && anonData.user) {
-        userId = anonData.user.id;
-        isAnon = anonData.user.is_anonymous ?? true;
-        email = anonData.user.email ?? null;
+        await supabase.auth.signInAnonymously({
+          options: { captchaToken: await getHumanToken() },
+        });
+      if (anonError) throw anonError;
+      userId = anonData.user?.id;
+      isAnon = anonData.user?.is_anonymous ?? true;
+      email = anonData.user?.email ?? null;
+    }
+    if (!userId) throw new Error("No guest account");
+
+    const { data: existingProfile } = await supabase
+      .from("profiles")
+      .select("*")
+      .eq("id", userId)
+      .maybeSingle();
+
+    if (existingProfile) {
+      // The database creates new profiles without a picture
+      if (!existingProfile.avatar_url) {
+        existingProfile.avatar_url = generateAvatarUrl(
+          existingProfile.username
+        );
+        await supabase
+          .from("profiles")
+          .update({ avatar_url: existingProfile.avatar_url })
+          .eq("id", userId);
       }
+      return { ...existingProfile, email } as Profile;
     }
 
-    if (userId) {
-      const { data: existingProfile } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("id", userId)
-        .maybeSingle();
+    const username = generateCorporateUsername();
+    const dbProfileRow = {
+      id: userId,
+      is_anonymous: isAnon,
+      username,
+      avatar_url: generateAvatarUrl(username),
+      role: "user" as const,
+      ad_free_until: null,
+      created_at: new Date().toISOString(),
+    };
 
-      if (existingProfile) {
-        // The database creates new profiles without a picture
-        if (!existingProfile.avatar_url) {
-          existingProfile.avatar_url = generateAvatarUrl(
-            existingProfile.username
-          );
-          await supabase
-            .from("profiles")
-            .update({ avatar_url: existingProfile.avatar_url })
-            .eq("id", userId);
-        }
-        return { ...existingProfile, email } as Profile;
-      }
-
-      const username = generateCorporateUsername();
-      const dbProfileRow = {
-        id: userId,
-        is_anonymous: isAnon,
-        username,
-        avatar_url: generateAvatarUrl(username),
-        role: "user" as const,
-        ad_free_until: null,
-        created_at: new Date().toISOString(),
-      };
-
-      await supabase.from("profiles").upsert(dbProfileRow);
-      return { ...dbProfileRow, email };
-    }
+    await supabase.from("profiles").upsert(dbProfileRow);
+    return { ...dbProfileRow, email };
   }
 
   // Local / Demo session (stored per tab via sessionStorage so opening 2 tabs creates Host + Guest!)
@@ -333,11 +334,15 @@ export async function sendEmailCode(
     return { kind: "email_change", error: linked.error.message };
   }
 
-  const { error } = await supabase.auth.signInWithOtp({
-    email,
-    options: { shouldCreateUser: false },
-  });
-  return { kind: "email", error: error?.message };
+  try {
+    const { error } = await supabase.auth.signInWithOtp({
+      email,
+      options: { shouldCreateUser: false, captchaToken: await getHumanToken() },
+    });
+    return { kind: "email", error: error?.message };
+  } catch (error) {
+    return { kind: "email", error: String(error) };
+  }
 }
 
 export async function verifyEmailCode(

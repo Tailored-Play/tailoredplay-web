@@ -55,6 +55,20 @@ export default function PrivacyPage() {
             ),
           },
           {
+            title: "Keeping bots away",
+            body: (
+              <p>
+                When you enter for the first time or ask for a sign-in code, Cloudflare
+                Turnstile checks that you are a person. It looks at your browser and your
+                connection. Read{" "}
+                <a className="link" href="https://www.cloudflare.com/turnstile-privacy-policy/" rel="noreferrer" target="_blank">
+                  what Cloudflare does with that
+                </a>
+                .
+              </p>
+            ),
+          },
+          {
             title: "When you ask to cancel something",
             body: <p>We keep the email and the message you send, to answer you and as proof of the request.</p>,
           },
@@ -116,6 +130,20 @@ export default function PrivacyPage() {
                   los mostramos a nadie.
                 </p>
               </>
+            ),
+          },
+          {
+            title: "Sin bots",
+            body: (
+              <p>
+                Cuando entrás por primera vez o pedís un código, Cloudflare Turnstile
+                comprueba que sos una persona. Para eso mira tu navegador y tu conexión.
+                Leé{" "}
+                <a className="link" href="https://www.cloudflare.com/turnstile-privacy-policy/" rel="noreferrer" target="_blank">
+                  qué hace Cloudflare con eso
+                </a>
+                .
+              </p>
             ),
           },
           {

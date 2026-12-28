@@ -5,6 +5,11 @@ const hasGoogleAds = Boolean(process.env.NEXT_PUBLIC_GOOGLE_ADSENSE_CLIENT_ID);
 const GOOGLE_ADS =
   "https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net https://*.googletagservices.com https://*.adtrafficquality.google";
 
+// Cloudflare's bot check, only when its site key is set
+const TURNSTILE = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
+  ? " https://challenges.cloudflare.com"
+  : "";
+
 // Unity's loader and framework are scripts served from the game file storage
 function getBuildsOrigin(): string {
   const url = process.env.NEXT_PUBLIC_R2_PUBLIC_URL;
@@ -23,8 +28,8 @@ const securityHeaders = [
     key: "Content-Security-Policy",
     value: [
       "default-src 'self'",
-      `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:${getBuildsOrigin()}${hasGoogleAds ? ` ${GOOGLE_ADS}` : ""}`,
-      ...(hasGoogleAds ? [`frame-src 'self' ${GOOGLE_ADS}`] : []),
+      `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:${getBuildsOrigin()}${hasGoogleAds ? ` ${GOOGLE_ADS}` : ""}${TURNSTILE}`,
+      `frame-src 'self'${hasGoogleAds ? ` ${GOOGLE_ADS}` : ""}${TURNSTILE}`,
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https:",
       "font-src 'self' data:",
