@@ -18,11 +18,9 @@ vinext, which runs the same Next.js code (`vite.config.mts`, `cloudflare.config.
 - Site files over 25 MiB are refused, so games always go to R2.
 
 ## Order
-1. **Database.** The real project has `001` to `007` since 2026-12-28 (copies from
-   before are in `supabase/backups/`, only on Ale's laptop). `008_even_players.sql`
-   (games for an even number of players) is still to be applied, with Ale's go-ahead.
-   Until then everything works, but no game can be marked that way. The project has no
-   admin account yet.
+1. **Database.** The real project has `001` to `008` since 2026-12-28 (copies from
+   before are in `supabase/backups/`, only on Ale's laptop). Ale's account is
+   the admin. Another admin signs in once, and then gets the role `admin` in `profiles`.
    The older site stopped working after `002`: it read parties in a way that is now closed.
 2. **R2.** Create the bucket `tailoredplay-builds`, connect a public address
    (a custom domain: the free `r2.dev` address is limited and only for tests), and
