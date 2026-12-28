@@ -4,7 +4,9 @@ import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 
 // A throwaway in-memory Postgres with every migration applied. Supabase's auth
 // and realtime parts are minimal stand-ins, so also confirm on a real project.
-export async function createTestDatabase(userIds) {
+// `olderSite` starts from the older site's first migration and runs that SQL
+// before the update.
+export async function createTestDatabase(userIds, { olderSite } = {}) {
   const db = new PGlite({ extensions: { pgcrypto } });
   await db.exec(`
     create role anon; create role authenticated; create role service_role bypassrls;
@@ -24,7 +26,12 @@ export async function createTestDatabase(userIds) {
   `);
   const dir = new URL("../migrations/", import.meta.url);
   for (const file of readdirSync(dir).sort()) {
-    await db.exec(readFileSync(new URL(file, dir), "utf8"));
+    const isOlderStart = olderSite !== undefined && file.startsWith("001_");
+    const path = isOlderStart
+      ? new URL("older-site-001.sql", import.meta.url)
+      : new URL(file, dir);
+    await db.exec(readFileSync(path, "utf8"));
+    if (isOlderStart) await db.exec(olderSite);
   }
   for (const id of userIds) {
     await db.query(
