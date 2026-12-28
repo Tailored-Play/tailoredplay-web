@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { MonetizationSettings, PlanType, Profile } from "@/types/database";
+import { useDialog } from "@/lib/use-dialog";
 import {
   CheckCircle2,
   CreditCard,
@@ -34,6 +35,8 @@ export function HostUpgradeModal({
   );
   const [isProcessing, setIsProcessing] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  const dialogRef = useDialog<HTMLDivElement>(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -122,8 +125,17 @@ export function HostUpgradeModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-md">
-      <div className="relative max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl border border-amber-500/30 bg-slate-900 p-6 text-slate-100 shadow-2xl">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="host-upgrade-title"
+        tabIndex={-1}
+        className="relative max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl border border-amber-500/30 bg-slate-900 p-6 text-slate-100 shadow-2xl outline-none"
+      >
         <button
+          type="button"
+          aria-label="Close"
           onClick={onClose}
           className="absolute right-4 top-4 rounded-xl p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
         >
@@ -138,7 +150,7 @@ export function HostUpgradeModal({
             <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-300">
               Host-Only Upgrade • Covers Entire Party
             </span>
-            <h2 className="mt-0.5 text-xl font-bold text-white">
+            <h2 id="host-upgrade-title" className="mt-0.5 text-xl font-bold text-white">
               Remove Ads for Your Whole Team
             </h2>
           </div>
@@ -229,7 +241,7 @@ export function HostUpgradeModal({
                     <div className="mt-1 flex items-center justify-end gap-1 text-[10px] text-slate-400">
                       <CheckCircle2
                         className={`h-3.5 w-3.5 ${
-                          isSelected ? "text-amber-400" : "text-slate-600"
+                          isSelected ? "text-amber-400" : "text-slate-400"
                         }`}
                       />
                       <span>{isSelected ? "Selected" : "Choose"}</span>

@@ -200,7 +200,7 @@ export function AdOverlayController({
 
         <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400">
           <span className="inline-flex items-center gap-1">
-            <VolumeX className="h-3.5 w-3.5 text-slate-500" />
+            <VolumeX className="h-3.5 w-3.5 text-slate-400" />
             Unity Audio Paused
           </span>
           <span className="font-mono font-bold text-amber-300">
@@ -251,7 +251,7 @@ export function AdOverlayController({
             <button
               type="button"
               onClick={onAdCompleted}
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 underline hover:text-slate-300"
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 underline hover:text-slate-300"
             >
               <Play className="h-3 w-3" />
               <span>Dev Test: Skip Countdown & Trigger ResumeFromAd()</span>

@@ -33,8 +33,14 @@ export default function PrivacyPage() {
         <section>
           <h2 className="text-base font-bold text-white">3. Contact</h2>
           <p className="mt-1.5">
-            For data deletion requests or privacy questions, contact your
-            TailoredPlay administrator.
+            For data deletion requests or privacy questions, write to{" "}
+            <a
+              href="mailto:Tailoredlabs@gmail.com"
+              className="font-semibold text-indigo-300 underline"
+            >
+              Tailoredlabs@gmail.com
+            </a>
+            .
           </p>
         </section>
       </div>

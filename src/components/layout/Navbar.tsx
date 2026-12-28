@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useDialog } from "@/lib/use-dialog";
 import Link from "next/link";
 import { useAuth } from "@/providers/AuthProvider";
 import { getUserScoreHistory } from "@/lib/store/platform-store";
@@ -36,6 +37,11 @@ export function Navbar() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [scoreHistory, setScoreHistory] = useState<ScoreEntry[]>([]);
   const [nowMs, setNowMs] = useState<number>(0);
+
+  const profileDialogRef = useDialog<HTMLDivElement>(
+    isUpgradeModalOpen && Boolean(profile),
+    () => setIsUpgradeModalOpen(false)
+  );
 
   const usernameInput = usernameDraft ?? profile?.username ?? "";
 
@@ -104,6 +110,7 @@ export function Navbar() {
               </div>
             </Link>
 
+            {IS_DEV && (
             <span
               className={`hidden items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium md:inline-flex ${
                 isLiveSupabase
@@ -123,16 +130,17 @@ export function Navbar() {
               />
               {isLiveSupabase ? "Supabase Live" : "Local Multi-Tab Sync"}
             </span>
+            )}
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
             {profile?.role === "admin" && (
               <Link
                 href="/admin"
                 className="flex items-center gap-1.5 rounded-lg border border-violet-500/40 bg-violet-500/15 px-3 py-1.5 text-xs font-semibold text-violet-200 transition hover:bg-violet-500/25"
               >
                 <ShieldCheck className="h-4 w-4 text-violet-400" />
-                <span>Admin CMS</span>
+                <span className="sr-only sm:not-sr-only">Admin CMS</span>
               </Link>
             )}
 
@@ -158,13 +166,14 @@ export function Navbar() {
             ) : (
               <div className="flex items-center gap-2">
                 <button
+                  type="button"
                   onClick={() => setIsUpgradeModalOpen(true)}
                   className="group flex items-center gap-2.5 rounded-xl border border-slate-800 bg-slate-900/90 py-1.5 pl-2 pr-3 text-left transition hover:border-indigo-500/50 hover:bg-slate-900"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={profile.avatar_url}
-                    alt={profile.username}
+                    alt=""
                     className="h-7 w-7 rounded-lg bg-slate-800 object-cover"
                   />
                   <div className="leading-tight">
@@ -173,7 +182,7 @@ export function Navbar() {
                         {profile.username}
                       </span>
                       <span
-                        className={`rounded px-1 py-0.2 text-[9px] font-bold uppercase ${
+                        className={`hidden rounded px-1 py-0.2 sm:inline text-[9px] font-bold uppercase ${
                           profile.is_anonymous
                             ? "bg-slate-800 text-slate-400"
                             : "bg-emerald-500/20 text-emerald-300"
@@ -182,7 +191,7 @@ export function Navbar() {
                         {profile.is_anonymous ? "Temp Guest" : "Verified"}
                       </span>
                     </div>
-                    <span className="block text-[10px] text-indigo-400">
+                    <span className="hidden text-[10px] text-indigo-400 sm:block">
                       {profile.is_anonymous
                         ? "Save History / Edit Profile"
                         : profile.email || "Account Linked"}
@@ -198,8 +207,17 @@ export function Navbar() {
       {/* Account Upgrade & History Modal */}
       {isUpgradeModalOpen && profile && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
-          <div className="relative w-full max-w-lg rounded-2xl border border-slate-800 bg-slate-900 p-6 text-slate-100 shadow-2xl">
+          <div
+            ref={profileDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Your profile"
+            tabIndex={-1}
+            className="relative max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-800 bg-slate-900 p-6 text-slate-100 shadow-2xl outline-none"
+          >
             <button
+              type="button"
+              aria-label="Close"
               onClick={() => setIsUpgradeModalOpen(false)}
               className="absolute right-4 top-4 rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
             >
@@ -242,11 +260,15 @@ export function Navbar() {
 
             {/* Quick Username Edit */}
             <form onSubmit={handleSaveUsernameOnly} className="mt-5">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <label
+                htmlFor="display-name"
+                className="block text-xs font-semibold uppercase tracking-wider text-slate-400"
+              >
                 Display Name
               </label>
               <div className="mt-1.5 flex gap-2">
                 <input
+                  id="display-name"
                   type="text"
                   value={usernameInput}
                   onChange={(e) => setUsernameDraft(e.target.value)}
@@ -324,7 +346,7 @@ export function Navbar() {
               </div>
               <div className="mt-2 max-h-40 space-y-1.5 overflow-y-auto pr-1">
                 {scoreHistory.length === 0 ? (
-                  <p className="rounded-xl border border-slate-800/80 bg-slate-950/50 p-3 text-center text-xs text-slate-500">
+                  <p className="rounded-xl border border-slate-800/80 bg-slate-950/50 p-3 text-center text-xs text-slate-400">
                     No scores recorded yet. Join a party and play a mini-game!
                   </p>
                 ) : (
@@ -337,7 +359,7 @@ export function Navbar() {
                         <span className="font-semibold text-slate-200">
                           {s.game?.title || "Mini-Game"}
                         </span>
-                        <span className="ml-2 text-[10px] text-slate-500">
+                        <span className="ml-2 text-[10px] text-slate-400">
                           Round {s.round_number}
                         </span>
                       </div>

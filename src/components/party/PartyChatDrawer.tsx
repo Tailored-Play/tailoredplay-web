@@ -82,10 +82,10 @@ export function PartyChatDrawer({
             style={{ minHeight: "260px", maxHeight: "420px" }}
           >
             {messages.length === 0 ? (
-              <div className="flex h-48 flex-col items-center justify-center text-center text-xs text-slate-500">
+              <div className="flex h-48 flex-col items-center justify-center text-center text-xs text-slate-400">
                 <MessageSquare className="mb-2 h-6 w-6 text-slate-700" />
                 <p>Say hello to your team!</p>
-                <p className="mt-1 text-[10px] text-slate-600">
+                <p className="mt-1 text-[10px] text-slate-400">
                   Clicking the chat box automatically pauses Unity keyboard
                   capture so you can type freely.
                 </p>

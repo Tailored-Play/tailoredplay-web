@@ -30,7 +30,10 @@ import {
   LogOut,
   Play,
   Radio,
+  Maximize2,
+  Minimize2,
   RefreshCw,
+  RotateCw,
   Send,
   ShieldAlert,
   Sliders,
@@ -202,7 +205,6 @@ interface RealUnityBinaryMountProps {
   compressionType: "br" | "gz" | "none";
   onSendMessageReady: (
     sendFn: (go: string, method: string, param?: string) => void,
-    unloadFn: () => Promise<void>
   ) => void;
 }
 
@@ -226,7 +228,6 @@ function RealUnityBinaryMount({
     isLoaded,
     loadingProgression,
     initialisationError,
-    unload,
   } = useUnityContext({
     loaderUrl: `${cleanBase}/${prefix}.loader.js`,
     dataUrl: `${cleanBase}/${prefix}.data${suffix}`,
@@ -240,14 +241,9 @@ function RealUnityBinaryMount({
         if (isLoaded) {
           sendMessage(go, method, param);
         }
-      },
-      async () => {
-        if (isLoaded) {
-          await unload();
-        }
       }
     );
-  }, [isLoaded, sendMessage, unload, onSendMessageReady]);
+  }, [isLoaded, sendMessage, onSendMessageReady]);
 
   if (initialisationError) {
     return (
@@ -364,6 +360,8 @@ export function UnityGameCanvas({
   const [bridgeLogs, setBridgeLogs] = useState<
     Array<{ id: string; timestamp: string; direction: "WEB->UNITY" | "UNITY->WEB"; text: string }>
   >([]);
+  const [isPhoneFullView, setIsPhoneFullView] = useState(true);
+  const [rotatePromptDismissed, setRotatePromptDismissed] = useState(false);
   const [simScore, setSimScore] = useState<number>(() =>
     Math.floor(450 + Math.random() * 500)
   );
@@ -382,7 +380,6 @@ export function UnityGameCanvas({
   const sendMessageRef = useRef<
     (go: string, method: string, param?: string) => void
   >(() => {});
-  const unloadRef = useRef<() => Promise<void>>(async () => {});
 
   const appendLog = useCallback(
     (direction: "WEB->UNITY" | "UNITY->WEB", text: string) => {
@@ -543,10 +540,8 @@ export function UnityGameCanvas({
   const handleSendMessageReady = useCallback(
     (
       sendFn: (go: string, method: string, param?: string) => void,
-      unloadFn: () => Promise<void>
     ) => {
       sendMessageRef.current = sendFn;
-      unloadRef.current = unloadFn;
     },
     []
   );
@@ -840,19 +835,17 @@ export function UnityGameCanvas({
     };
   }, [dispatchToUnity]);
 
-  // Critical WebGL Safeguard #3: Clean Memory Unloading
+  // Leaving the game view unmounts <Unity>, which quits the game itself.
+  // Quitting here as well makes that second quit never finish, and the
+  // library then leaves its hidden cleanup canvas on the page.
   const handleSafeExitOrEnd = async (action: "lobby" | "end_game") => {
-    setIsUnloading(true);
-    try {
-      await unloadRef.current();
-    } catch (e) {
-      console.warn("[UnityGameCanvas] Safe unload warning:", e);
-    } finally {
-      setIsUnloading(false);
-    }
-
     if (action === "lobby") {
-      await onReturnToLobby();
+      setIsUnloading(true);
+      try {
+        await onReturnToLobby();
+      } finally {
+        setIsUnloading(false);
+      }
     } else {
       window.dispatchEvent(
         new CustomEvent("TailoredUnityEvent", {
@@ -990,7 +983,41 @@ export function UnityGameCanvas({
       </div>
 
       {/* Main 16:9 Unity WebGL Canvas Container + Ad Overlay */}
-      <div className="relative aspect-video w-full overflow-hidden rounded-3xl border border-slate-800 bg-slate-950 shadow-2xl">
+      {/* On a phone held sideways the game takes the whole screen (landscape is the only phone layout). */}
+      <div
+        className={`relative aspect-video w-full overflow-hidden rounded-3xl border border-slate-800 bg-slate-950 shadow-2xl ${
+          isPhoneFullView
+            ? "phone-landscape:fixed phone-landscape:inset-0 phone-landscape:z-[45] phone-landscape:aspect-auto phone-landscape:overscroll-none phone-landscape:rounded-none phone-landscape:border-0 phone-landscape:pb-[var(--tp-safe-bottom)] phone-landscape:pl-[var(--tp-safe-left)] phone-landscape:pr-[var(--tp-safe-right)] phone-landscape:pt-[var(--tp-safe-top)]"
+            : ""
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() => setIsPhoneFullView((v) => !v)}
+          aria-label={isPhoneFullView ? "Show party page" : "Fill screen with game"}
+          className="absolute left-[var(--tp-safe-left)] top-1/2 z-20 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-r-xl bg-slate-950/60 text-white phone-landscape:flex"
+        >
+          {isPhoneFullView ? (
+            <Minimize2 className="h-4 w-4" />
+          ) : (
+            <Maximize2 className="h-4 w-4" />
+          )}
+        </button>
+        {!rotatePromptDismissed && (
+          <div className="absolute inset-0 z-20 hidden flex-col items-center justify-center gap-2 bg-slate-950 p-4 text-center phone-portrait:flex">
+            <RotateCw className="h-7 w-7 text-indigo-300" />
+            <p className="text-sm font-bold text-white">
+              Turn your phone sideways to play
+            </p>
+            <button
+              type="button"
+              onClick={() => setRotatePromptDismissed(true)}
+              className="min-h-11 px-4 text-xs font-semibold text-slate-300 underline"
+            >
+              Play upright anyway
+            </button>
+          </div>
+        )}
         <AdOverlayController
           isOpen={adBreakState.isOpen}
           placement={adBreakState.placement}
@@ -1117,7 +1144,7 @@ export function UnityGameCanvas({
                   </p>
                 </div>
 
-                <div className="mt-3 pt-3 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-500">
+                <div className="mt-3 pt-3 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400">
                   <span>Compression formats:</span>
                   <span className="font-semibold text-emerald-400">Uncompressed, .br, .gz</span>
                 </div>
@@ -1453,7 +1480,7 @@ export function UnityGameCanvas({
               <button
                 type="button"
                 onClick={() => setBridgeLogs([])}
-                className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-300"
+                className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-300"
               >
                 <Trash2 className="h-3 w-3" />
                 <span>Clear</span>
@@ -1463,13 +1490,13 @@ export function UnityGameCanvas({
 
           <div className="max-h-48 space-y-1 overflow-y-auto font-mono text-[11px]">
             {bridgeLogs.length === 0 ? (
-              <p className="text-slate-600">
+              <p className="text-slate-400">
                 Waiting for bridge activity... (Click &ldquo;Re-send OnUnityReady&rdquo; or start gameplay)
               </p>
             ) : (
               bridgeLogs.map((log) => (
                 <div key={log.id} className="flex items-start gap-2">
-                  <span className="text-[10px] text-slate-600 shrink-0">
+                  <span className="text-[10px] text-slate-400 shrink-0">
                     {log.timestamp}
                   </span>
                   <span
@@ -1491,12 +1518,12 @@ export function UnityGameCanvas({
 
       {/* Safeguard Info Footer (Development Only) */}
       {IS_DEV && (
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
         <span className="inline-flex items-center gap-1.5">
           <ShieldAlert className="h-3.5 w-3.5 text-indigo-400" />
           <span>
             Safeguards Active: Automatic{" "}
-            <code className="text-slate-400">await unload()</code> on game switch • HTML Input Keyboard Capture Guard • Host Tab-Throttling Audio/Worker Lock
+            Game quits when its view closes • HTML Input Keyboard Capture Guard • Host Tab-Throttling Audio/Worker Lock
           </span>
         </span>
       </div>

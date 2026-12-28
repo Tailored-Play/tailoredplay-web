@@ -544,9 +544,9 @@ export default function PartyRoomPage() {
               </span>
             </div>
             <div className="mt-0.5 flex items-center gap-2.5">
-              <span className="font-mono text-2xl font-extrabold tracking-widest text-white">
+              <h1 className="font-mono text-2xl font-extrabold tracking-widest text-white">
                 {party.invite_code}
-              </span>
+              </h1>
               <button
                 type="button"
                 onClick={handleCopyInviteLink}
@@ -584,7 +584,7 @@ export default function PartyRoomPage() {
 
         {/* Right Side: Ad-Free Status + Navigation */}
         <div className="flex flex-wrap items-center gap-2.5">
-          {adFreeResolution.isAdFree ? (
+          {!monetization.ads_enabled_globally ? null : adFreeResolution.isAdFree ? (
             <div className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 text-xs font-bold text-emerald-300">
               <ShieldCheck className="h-4 w-4 text-emerald-400" />
               <span>Ad-Free Party ({adFreeResolution.reason})</span>
@@ -781,7 +781,7 @@ export default function PartyRoomPage() {
                         <div className="text-lg font-extrabold text-amber-300">
                           {player.totalPartyPoints} pts
                         </div>
-                        <div className="text-[10px] uppercase tracking-wider text-slate-500">
+                        <div className="text-[10px] uppercase tracking-wider text-slate-400">
                           Normalized Party Points
                         </div>
                       </div>
@@ -791,7 +791,7 @@ export default function PartyRoomPage() {
               ) : (
                 <div className="mt-6 space-y-2.5">
                   {scores.length === 0 ? (
-                    <p className="rounded-2xl border border-slate-800 bg-slate-950 p-8 text-center text-xs text-slate-500">
+                    <p className="rounded-2xl border border-slate-800 bg-slate-950 p-8 text-center text-xs text-slate-400">
                       No round scores submitted yet. Launch a game and submit a
                       score!
                     </p>
@@ -859,6 +859,7 @@ export default function PartyRoomPage() {
                     <div className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 px-2.5 py-1 text-xs">
                       <Filter className="h-3.5 w-3.5 text-indigo-400" />
                       <select
+                        aria-label="Number of players"
                         value={party.target_players}
                         onChange={(e) =>
                           handleUpdateCriteria(
@@ -874,8 +875,9 @@ export default function PartyRoomPage() {
                           </option>
                         ))}
                       </select>
-                      <span className="text-slate-600">•</span>
+                      <span className="text-slate-400">•</span>
                       <select
+                        aria-label="Session length"
                         value={party.target_duration_mins}
                         onChange={(e) =>
                           handleUpdateCriteria(
@@ -993,7 +995,7 @@ export default function PartyRoomPage() {
                             <span>Launch for Party</span>
                           </button>
                         ) : (
-                          <span className="text-[11px] font-medium text-slate-500">
+                          <span className="text-[11px] font-medium text-slate-400">
                             Waiting for Host to launch...
                           </span>
                         )}

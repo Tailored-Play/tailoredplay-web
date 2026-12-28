@@ -57,6 +57,12 @@ export default function HomePage() {
     return () => clearTimeout(t);
   }, [profile?.ad_free_until]);
 
+  const arePlansOnSale =
+    monetization.ads_enabled_globally &&
+    (monetization.plan_party_pass_enabled ||
+      monetization.plan_pro_monthly_enabled ||
+      monetization.plan_lifetime_enabled);
+
   const isHostAdFree = Boolean(
     !monetization.ads_enabled_globally ||
       (profile?.ad_free_until &&
@@ -234,7 +240,7 @@ export default function HomePage() {
                   htmlFor="home-meeting-url"
                   className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-400"
                 >
-                  <Video className="h-3.5 w-3.5 text-slate-500" />
+                  <Video className="h-3.5 w-3.5 text-slate-400" />
                   <span>
                     Optional Zoom / Google Meet / Teams Link (Shown in Lobby)
                   </span>
@@ -304,7 +310,8 @@ export default function HomePage() {
             </div>
           </form>
 
-          {/* Host Universal Ad-Free Card */}
+          {/* Host pass card: only while a pass can be bought */}
+          {arePlansOnSale && (
           <div className="rounded-3xl border border-amber-500/30 bg-gradient-to-br from-slate-900 via-slate-900 to-amber-950/30 p-6">
             <div className="flex items-center gap-2.5 text-amber-300">
               <Crown className="h-5 w-5" />
@@ -333,6 +340,7 @@ export default function HomePage() {
               </span>
             </button>
           </div>
+          )}
         </div>
       </div>
 
