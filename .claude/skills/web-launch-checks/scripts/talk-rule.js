@@ -1,5 +1,6 @@
 // A game that asks for silence: the lobby reminder, the closed chat, and every way it opens again.
 // The game's messages are made up here, so no Unity build is needed. Same setup as passes-flow.js.
+// It changes a setting of the game in that database, so never run it twice at once.
 const { chromium } = require("playwright-core");
 const axe = require("fs").readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 const BASE = process.env.BASE ?? "http://localhost:3068";
@@ -31,7 +32,8 @@ const sql = async (text) => (await fetch(`${SUPA}/sql`, { method: "POST", body: 
   const guest = await open(host.url(), "es-AR");
   await host.getByText("Players (2/8)").waitFor();
   await host.getByText("Everyone mutes their call for this one.").waitFor();
-  check("the lobby warns before the match", (await guest.getByText("Para este, todos silencian la llamada.").count()) === 1);
+  await guest.getByText("Para este, todos silencian la llamada.").waitFor();
+  check("the lobby warns before the match", true);
   const write = host.getByPlaceholder("Message everyone");
   const escribir = guest.getByPlaceholder("Mensaje para todos");
   await say(host, "muted");
@@ -46,11 +48,15 @@ const sql = async (text) => (await fetch(`${SUPA}/sql`, { method: "POST", body: 
   check("unknown rules and an early free change nothing", (await write.count()) === 1 && (await host.getByText("You can talk again.").count()) === 0);
 
   await write.fill("half a thought");
+  await host.getByRole("button", { name: "Emojis" }).click();
+  const emojis = host.getByRole("dialog", { name: "Choose an emoji" });
+  await emojis.waitFor();
   await say(host, "muted");
   const closed = host.getByText("Nobody can talk during a match of Abyssal Relics.");
   await closed.waitFor();
   const notice = host.getByText("No talking now.");
   check("the chat closes and the game says so", (await write.count()) === 0 && (await notice.isVisible()));
+  check("emoji and GIFs close too", (await emojis.count()) === 0 && (await host.getByRole("button", { name: /^(Emojis|GIFs)$/ }).count()) === 0);
   check("each page follows its own game", (await escribir.count()) === 1);
   await say(guest, "muted");
   await guest.getByText("Durante la partida de Abyssal Relics").waitFor();

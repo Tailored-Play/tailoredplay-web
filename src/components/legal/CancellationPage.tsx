@@ -21,7 +21,9 @@ export function CancellationPage({ kind }: { kind: CancellationRequest["kind"] }
   const [hasError, setHasError] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const isWithdrawal = kind === "withdrawal";
-  const title = isWithdrawal ? "Botón de arrepentimiento" : "Botón de baja de servicio";
+  const title = isWithdrawal
+    ? t("Cancel a purchase", "Botón de arrepentimiento")
+    : t("Cancel service", "Botón de baja de servicio");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,7 +40,7 @@ export function CancellationPage({ kind }: { kind: CancellationRequest["kind"] }
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-12 sm:px-6">
-      <h1 lang="es" className="text-4xl sm:text-5xl">{title}</h1>
+      <h1 className="text-4xl sm:text-5xl">{title}</h1>
       <p className="mt-4 text-lg leading-relaxed">
         {isWithdrawal
           ? t(

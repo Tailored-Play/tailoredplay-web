@@ -9,6 +9,9 @@ const isTestSite = process.env.TEST_SITE === "true";
 // Lets agents send game drafts, which wait for an admin (see DEPLOY.md)
 const areAgentsOn = process.env.AGENT_DRAFTS_ENABLED === "true";
 
+// Enables GIPHY GIF search in party chat (requires GIPHY_API_KEY secret)
+const isGiphyOn = process.env.GIPHY_ENABLED === "true";
+
 export default defineConfig({
   worker: defineWorker({
     name: isTestSite ? "tailoredplay-test" : "tailoredplay",
@@ -30,6 +33,7 @@ export default defineConfig({
       R2_SECRET_ACCESS_KEY: bindings.secret(),
       ...(arePaymentsOn || areAgentsOn ? { SUPABASE_SERVICE_ROLE_KEY: bindings.secret() } : {}),
       ...(areAgentsOn ? { GAME_LOADER_KEY: bindings.secret() } : {}),
+      ...(isGiphyOn ? { GIPHY_API_KEY: bindings.secret() } : {}),
       ...(arePaymentsOn
         ? {
             MERCADOPAGO_ACCESS_TOKEN: bindings.secret(),

@@ -10,8 +10,13 @@ const mail = (
     {CONTACT_EMAIL}
   </a>
 );
-const button = (
-  <Link href="/arrepentimiento" className="link" lang="es">
+const buttonEn = (
+  <Link href="/arrepentimiento" className="link">
+    Cancel a purchase
+  </Link>
+);
+const buttonEs = (
+  <Link href="/arrepentimiento" className="link">
     Botón de arrepentimiento
   </Link>
 );
@@ -64,7 +69,7 @@ export default function RefundsPage() {
             title: "How to ask",
             body: (
               <p>
-                Use Return it for a refund in your account, or the {button} at
+                Use Return it for a refund in your account, or {buttonEn} at
                 the bottom of every page. You get a request code at once and our
                 answer within 24 hours.
               </p>
@@ -121,7 +126,7 @@ export default function RefundsPage() {
             title: "Cómo pedirlo",
             body: (
               <p>
-                Usá Devolverlo y recibir el dinero en tu cuenta, o el {button} al
+                Usá Devolverlo y recibir el dinero en tu cuenta, o el {buttonEs} al
                 pie de cada página. Recibís un código de solicitud en el momento y
                 nuestra respuesta dentro de las 24 horas.
               </p>

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useLang } from "@/lib/i18n";
 import { CONTACT_EMAIL, SELLER } from "@/lib/site";
 
-/** The two buttons keep the exact Spanish names that Disposición 954/2025 asks for. */
+/** Keeps the statutory Spanish labels in Spanish and natural equivalents in English. */
 export function Footer() {
   const { t } = useLang();
   const links = [
@@ -48,12 +48,12 @@ export function Footer() {
             </Link>
           ))}
         </nav>
-        <div className="flex flex-col gap-3" lang="es">
+        <div className="flex flex-col gap-3">
           <Link href="/arrepentimiento" className="btn btn-small">
-            Botón de arrepentimiento
+            {t("Cancel a purchase", "Botón de arrepentimiento")}
           </Link>
           <Link href="/baja" className="btn btn-small">
-            Botón de baja de servicio
+            {t("Cancel service", "Botón de baja de servicio")}
           </Link>
         </div>
       </div>

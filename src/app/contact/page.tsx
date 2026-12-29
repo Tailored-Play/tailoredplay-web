@@ -41,7 +41,7 @@ export default function ContactPage() {
             body: (
               <p>
                 Write from the email you paid with. To return a pass, use{" "}
-                <Link href="/arrepentimiento" className="link" lang="es">Botón de arrepentimiento</Link>.
+                <Link href="/arrepentimiento" className="link">Cancel a purchase</Link>.
               </p>
             ),
           },

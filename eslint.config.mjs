@@ -12,6 +12,11 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Bundled Unity/JS game builds, Cloudflare output, and local agent check scripts:
+    "public/builds/**",
+    ".cloudflare/**",
+    ".claude/**",
+    "dist/**",
   ]),
 ]);
 

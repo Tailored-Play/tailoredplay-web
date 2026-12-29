@@ -10,6 +10,12 @@ const TURNSTILE = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
   ? " https://challenges.cloudflare.com"
   : "";
 
+// Cloudflare Web Analytics (injected at the edge when enabled on the zone)
+const CLOUDFLARE_INSIGHTS = " https://static.cloudflareinsights.com";
+
+// React uses eval() in development mode for callstack reconstruction only
+const DEV_EVAL = process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : "";
+
 // Unity's loader and framework are scripts served from the game file storage
 function getBuildsOrigin(): string {
   const url = process.env.NEXT_PUBLIC_R2_PUBLIC_URL;
@@ -28,7 +34,7 @@ const securityHeaders = [
     key: "Content-Security-Policy",
     value: [
       "default-src 'self'",
-      `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:${getBuildsOrigin()}${hasGoogleAds ? ` ${GOOGLE_ADS}` : ""}${TURNSTILE}`,
+      `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${DEV_EVAL} blob:${getBuildsOrigin()}${hasGoogleAds ? ` ${GOOGLE_ADS}` : ""}${TURNSTILE}${CLOUDFLARE_INSIGHTS}`,
       `frame-src 'self'${hasGoogleAds ? ` ${GOOGLE_ADS}` : ""}${TURNSTILE}`,
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https:",
