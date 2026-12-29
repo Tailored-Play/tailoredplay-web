@@ -81,6 +81,30 @@ const sql = async (text) => (await fetch(`${SUPA}/sql`, { method: "POST", body: 
   await guest.getByText("half a thought").waitFor();
   check("a silent player still reads the chat", true);
 
+  // Housemates' order: free on load, muted with repeats, free on the results, and again on Play Again
+  const again = host.getByText("You can talk again.");
+  const steps = [];
+  for (const rule of ["free", "muted", "muted", "muted", "free", "muted", "muted", "free"]) {
+    await say(host, rule);
+    await host.waitForTimeout(400);
+    const isClosed = (await write.count()) === 0;
+    const says = (await notice.isVisible()) ? "muted" : (await again.isVisible()) ? "free" : "nothing";
+    steps.push(isClosed === (rule === "muted") && says === rule);
+  }
+  check("the chat and the notice follow a whole session", steps.every(Boolean), steps.join());
+
+  // Someone joins during the match, and their game says "muted" at once
+  const late = await open(host.url(), "en-US");
+  await late.getByRole("button", { name: "I am muted" }).waitFor();
+  await say(late, "muted");
+  await late.getByRole("button", { name: "I am muted" }).click();
+  await late.getByText("Nobody can talk during a match of Abyssal Relics.").waitFor();
+  check("a late player gets the warning and a closed chat", (await late.getByPlaceholder("Message everyone").count()) === 0);
+  await say(late, "free");
+  await late.getByPlaceholder("Message everyone").waitFor();
+  check("and an open chat afterwards", true);
+  await late.context().close();
+
   // The game crashes on the guest's side
   await guest.evaluate(() => setTimeout(() => { throw new WebAssembly.RuntimeError("unreachable"); }));
   await escribir.waitFor().catch(() => {});
