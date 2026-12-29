@@ -49,6 +49,7 @@ import { MIN_PLAYERS, sizeProblem } from "@/lib/games";
 import { ANY_GROUP, gamesForGroup, nextInQueue, pickRandom } from "@/lib/showcase";
 import { useGroup } from "@/lib/use-group";
 import { useShelf } from "@/lib/use-shelf";
+import { type Match, matchKey, useMatch } from "@/lib/use-match";
 import { useTalkRule } from "@/lib/use-talk-rule";
 
 export default function PartyRoomPage() {
@@ -307,7 +308,9 @@ export default function PartyRoomPage() {
   }, [party, games]);
 
   const isPlaying = party?.status === "in_game" && currentGame !== null;
-  const talk = useTalkRule(isPlaying ? `${currentGame.id}:${party.current_round}` : null);
+  const match = useMatch(party, currentGame);
+  const talk = useTalkRule(match && !match.isOver ? matchKey(match) : null);
+  const lastScoreRef = useRef<Promise<unknown>>(Promise.resolve());
 
   const adFreeResolution = useMemo(() => {
     return resolvePartyAdFreeStatus({
@@ -378,27 +381,34 @@ export default function PartyRoomPage() {
   };
 
   const handlePublishRelayCode = async (joinCode: string) => {
+    if (party?.status !== "in_game") return;
     await changeParty({ network_room_code: joinCode });
   };
 
+  /** Scores count for the match they were played in, and leave one by one, so the newest stays. */
   const handleSubmitScore = async (
+    { party: played, game }: Match,
     scoreValue: number,
     metadata?: Record<string, unknown>
   ) => {
-    if (!party || !profile || !party.current_game_id) return;
-    await submitPlayerScore({
-      partyId: party.id,
-      gameId: party.current_game_id,
-      userId: profile.id,
-      roundNumber: party.current_round || 1,
-      scoreValue,
-      metadata,
-    });
+    if (!profile) return;
+    const send = () =>
+      submitPlayerScore({
+        partyId: played.id,
+        gameId: game.id,
+        userId: profile.id,
+        roundNumber: played.current_round || 1,
+        scoreValue,
+        metadata,
+      });
+    const sent = lastScoreRef.current.then(send, send);
+    lastScoreRef.current = sent;
+    await sent;
     await loadPartyData();
   };
 
   const handleNotifyGameEnded = async () => {
-    if (!party || !isHost) return;
+    if (!party || !isHost || party.status !== "in_game") return;
     await changeParty({
       status: "leaderboard",
     });
@@ -567,26 +577,34 @@ export default function PartyRoomPage() {
 
         <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
           <div className="min-w-0 flex-1">
-            {isPlaying ? (
-              <UnityGameCanvas
-                party={party}
-                game={currentGame}
-                currentUser={profile}
-                members={activeMembers}
-                talk={talk}
-                isAdFree={adFreeResolution.isAdFree}
-                isRewardedAdFree={adFreeResolution.isRewardedAdFree}
-                monetization={monetization}
-                onPublishRelayCode={handlePublishRelayCode}
-                onSubmitScore={handleSubmitScore}
-                onNotifyGameEnded={handleNotifyGameEnded}
-                onReturnToLobby={() => handleReturnToLobby()}
-                onOpenHostUpgrade={() => setIsUpgradeModalOpen(true)}
-                onToggleAdFree={handleToggleAdFree}
-                onToggleRewardedAdFree={handleToggleRewardedAdFree}
-                onUpdateAdCooldown={handleUpdateAdCooldown}
-              />
-            ) : party.status === "leaderboard" ? (
+            {match && (
+              <div
+                key={matchKey(match)}
+                inert={match.isOver}
+                className={match.isOver ? "invisible fixed left-0 top-0 w-[960px]" : undefined}
+              >
+                <UnityGameCanvas
+                  party={match.party}
+                  game={match.game}
+                  isOver={match.isOver}
+                  currentUser={profile}
+                  members={activeMembers}
+                  talk={talk}
+                  isAdFree={adFreeResolution.isAdFree || match.isOver}
+                  isRewardedAdFree={adFreeResolution.isRewardedAdFree}
+                  monetization={monetization}
+                  onPublishRelayCode={handlePublishRelayCode}
+                  onSubmitScore={(score, metadata) => handleSubmitScore(match, score, metadata)}
+                  onNotifyGameEnded={handleNotifyGameEnded}
+                  onReturnToLobby={() => handleReturnToLobby()}
+                  onOpenHostUpgrade={() => setIsUpgradeModalOpen(true)}
+                  onToggleAdFree={handleToggleAdFree}
+                  onToggleRewardedAdFree={handleToggleRewardedAdFree}
+                  onUpdateAdCooldown={handleUpdateAdCooldown}
+                />
+              </div>
+            )}
+            {isPlaying ? null : party.status === "leaderboard" ? (
               <Standings
                 members={members}
                 scores={scores}

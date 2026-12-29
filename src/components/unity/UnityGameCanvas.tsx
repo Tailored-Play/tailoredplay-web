@@ -242,6 +242,8 @@ function GameMessage({
 interface UnityGameCanvasProps {
   party: Party;
   game: Game;
+  /** The match is closed and the game only waits, unseen, for late scores. */
+  isOver: boolean;
   currentUser: Profile;
   members: PartyMember[];
   talk: TalkState;
@@ -264,6 +266,7 @@ interface UnityGameCanvasProps {
 export function UnityGameCanvas({
   party,
   game,
+  isOver,
   currentUser,
   members,
   talk,
@@ -739,6 +742,7 @@ export function UnityGameCanvas({
 
   // Critical WebGL Safeguard #1: Keyboard Capture Guard
   useEffect(() => {
+    if (isOver) sendMessageRef.current("TailoredManager", "SetKeyboardCapture", "false");
     const handleFocusIn = (e: FocusEvent) => {
       const target = e.target as HTMLElement | null;
       if (!target) return;
@@ -763,7 +767,7 @@ export function UnityGameCanvas({
         tag === "select" ||
         target.isContentEditable
       ) {
-        dispatchToUnity("TailoredManager", "SetKeyboardCapture", "true");
+        dispatchToUnity("TailoredManager", "SetKeyboardCapture", String(!isOver));
       }
     };
 
@@ -773,7 +777,7 @@ export function UnityGameCanvas({
       window.removeEventListener("focusin", handleFocusIn);
       window.removeEventListener("focusout", handleFocusOut);
     };
-  }, [dispatchToUnity]);
+  }, [dispatchToUnity, isOver]);
 
   // Leaving the game view unmounts <Unity>, which quits the game itself.
   // Quitting here as well makes that second quit never finish, and the
