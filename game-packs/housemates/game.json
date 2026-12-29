@@ -30,13 +30,13 @@
   "best_age_to": 99,
   "experience": 1,
   "play_style": "cooperative",
-  "needs_mute": false,
+  "needs_mute": true,
   "chat_rules": [
     {
       "moment": "after_tutorial",
-      "limit": "custom",
-      "note": "Talk about anything except your secret wishes.",
-      "note_es": "Hablen de todo menos de sus deseos secretos."
+      "limit": "silent",
+      "note": "No talking until the match ends.",
+      "note_es": "No se habla hasta que termine la partida."
     }
   ],
   "accent_color": "#ffab8f",

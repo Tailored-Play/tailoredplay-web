@@ -45,6 +45,7 @@ import { MIN_PLAYERS, sizeProblem } from "@/lib/games";
 import { ANY_GROUP, gamesForGroup, nextInQueue, pickRandom } from "@/lib/showcase";
 import { useGroup } from "@/lib/use-group";
 import { useShelf } from "@/lib/use-shelf";
+import { useTalkRule } from "@/lib/use-talk-rule";
 
 export default function PartyRoomPage() {
   const params = useParams<{ invite_code: string }>();
@@ -254,6 +255,9 @@ export default function PartyRoomPage() {
     return games.find((g) => g.id === gameId) || null;
   }, [party, games]);
 
+  const isPlaying = party?.status === "in_game" && currentGame !== null;
+  const talk = useTalkRule(isPlaying ? `${currentGame.id}:${party.current_round}` : null);
+
   const adFreeResolution = useMemo(() => {
     return resolvePartyAdFreeStatus({
       party,
@@ -390,7 +394,7 @@ export default function PartyRoomPage() {
   };
 
   const handleSendMessage = async (content: string) => {
-    if (!party || !profile) return;
+    if (!party || !profile || talk.rule === "muted") return;
     await sendPartyMessage({
       partyId: party.id,
       userId: profile.id,
@@ -443,8 +447,6 @@ export default function PartyRoomPage() {
       </div>
     );
   }
-
-  const isPlaying = party.status === "in_game" && currentGame !== null;
 
   return (
     <div>
@@ -515,6 +517,7 @@ export default function PartyRoomPage() {
                 game={currentGame}
                 currentUser={profile}
                 members={activeMembers}
+                talk={talk}
                 isAdFree={adFreeResolution.isAdFree}
                 isRewardedAdFree={adFreeResolution.isRewardedAdFree}
                 monetization={monetization}
@@ -578,6 +581,7 @@ export default function PartyRoomPage() {
             <PartyChatDrawer
               messages={messages}
               currentUser={profile}
+              closedBy={talk.rule === "muted" ? currentGame?.title ?? null : null}
               onSendMessage={handleSendMessage}
             />
           </div>

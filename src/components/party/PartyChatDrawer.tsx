@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Send } from "lucide-react";
+import { MicOff, Send } from "lucide-react";
 import { useLang } from "@/lib/i18n";
 import { PartyMessage, Profile } from "@/types/database";
 
@@ -9,10 +9,13 @@ import { PartyMessage, Profile } from "@/types/database";
 export function PartyChatDrawer({
   messages,
   currentUser,
+  closedBy,
   onSendMessage,
 }: {
   messages: PartyMessage[];
   currentUser: Profile;
+  /** The game that asks for silence right now. Messages can be read but not sent. */
+  closedBy: string | null;
   onSendMessage: (content: string) => Promise<void>;
 }) {
   const { t } = useLang();
@@ -74,6 +77,15 @@ export function PartyChatDrawer({
           );
         })}
       </div>
+      {closedBy ? (
+        <p className="mt-3 flex items-start gap-2 rounded-2xl bg-mist px-3.5 py-2.5 font-semibold">
+          <MicOff className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+          {t(
+            `Nobody can talk during a match of ${closedBy}. The chat opens again when it ends.`,
+            `Durante la partida de ${closedBy} no se puede hablar. El chat se abre de nuevo cuando termina.`
+          )}
+        </p>
+      ) : (
       <form onSubmit={handleSubmit} className="mt-3 flex gap-2">
         <input
           type="text"
@@ -88,7 +100,8 @@ export function PartyChatDrawer({
           <Send className="h-5 w-5" aria-hidden="true" />
         </button>
       </form>
-      {hasError && (
+      )}
+      {hasError && !closedBy && (
         <p role="alert" className="error-text mt-2">
           {t("Not sent. Please try again.", "No se envió. Probá de nuevo.")}
         </p>

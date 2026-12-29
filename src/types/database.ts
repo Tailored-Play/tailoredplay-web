@@ -314,7 +314,8 @@ export type TailoredUnityEventType =
   | "RequestCommercialBreak"
   | "RequestRewardedAd"
   | "NotifyGameEnded"
-  | "BroadcastPartyEvent";
+  | "BroadcastPartyEvent"
+  | "SetChatRule";
 
 export interface TailoredUnityEventDetail {
   type: TailoredUnityEventType;
@@ -328,5 +329,7 @@ export interface TailoredUnityEventDetail {
     summaryJson?: string;
     eventName?: string;
     data?: string;
+    /** The talking rule: "free" or "muted". More may come later. */
+    rule?: string;
   };
 }

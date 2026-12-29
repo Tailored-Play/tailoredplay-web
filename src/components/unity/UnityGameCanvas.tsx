@@ -13,6 +13,8 @@ import {
   TailoredInitializeSessionPayload,
   TailoredUnityEventDetail,
 } from "@/types/database";
+import { TalkNotice } from "@/components/party/TalkNotice";
+import type { TalkState } from "@/lib/use-talk-rule";
 import { AdOverlayController } from "@/components/ads/AdOverlayController";
 import { subscribeToPlatformEvents } from "@/lib/store/platform-store";
 import { generateAvatarUrl } from "@/lib/identity";
@@ -242,6 +244,7 @@ interface UnityGameCanvasProps {
   game: Game;
   currentUser: Profile;
   members: PartyMember[];
+  talk: TalkState;
   isAdFree: boolean;
   isRewardedAdFree: boolean;
   monetization: MonetizationSettings;
@@ -263,6 +266,7 @@ export function UnityGameCanvas({
   game,
   currentUser,
   members,
+  talk,
   isAdFree,
   isRewardedAdFree,
   monetization,
@@ -939,6 +943,7 @@ export function UnityGameCanvas({
             </button>
           </div>
         )}
+        <TalkNotice talk={talk} />
         <AdOverlayController
           isOpen={adBreakState.isOpen}
           placement={adBreakState.placement}

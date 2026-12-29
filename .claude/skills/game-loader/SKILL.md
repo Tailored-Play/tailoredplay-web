@@ -60,7 +60,10 @@ A list. Each rule holds until the next moment that has one.
 
 Example: `[{"moment":"tutorial","limit":"free"},{"moment":"after_tutorial","limit":"words","words":1}]`
 
-They are saved, but neither the players' pages nor the games use them yet.
+They describe the game for admins. During a match the game itself decides: it sends its page the browser event
+`TailoredUnityEvent` with `{ type: "SetChatRule", payload: { rule: "muted" } }` (or `"free"`), again every few seconds.
+While it is `muted`, the party chat is closed and the page says so. Unknown rules count as free. The site cannot mute an
+outside call, so a game that sends `muted` also needs `needs_mute: true`: that warns players in the lobby and before the game.
 
 ## Changing the loader
 The rules for a sheet live once, in `src/lib/game-sheet.ts`: the admin page, the agent route and the command use it.
