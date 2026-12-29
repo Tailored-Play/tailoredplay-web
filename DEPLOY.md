@@ -42,6 +42,10 @@ vinext, which runs the same Next.js code (`vite.config.mts`, `cloudflare.config.
    `GAME_LOADER_KEY` (32 random characters or more) and `SUPABASE_SERVICE_ROLE_KEY`. Drafts only wait in
    `/admin`: agents cannot publish. Change the key if it was ever shared.
 
+8. **GIFs in the party chat (on since 2026-12-29).** Set `GIPHY_ENABLED=true` in the shell for **every**
+   build and publish, or the next one turns GIF search off. The key `GIPHY_API_KEY` is already in
+   Cloudflare and in `.env.local` on Ale's laptop. It allows 100 requests an hour for the whole site.
+
 ## Trying payments
 `TEST_SITE=true` builds and publishes a second copy at `test.tailoredplay.net`, so a test card
 can never pay on the real site. It uses the real database: turn a pass on in "Prices and ads" only
