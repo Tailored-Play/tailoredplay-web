@@ -14,6 +14,7 @@ import {
   TailoredUnityEventDetail,
 } from "@/types/database";
 import { WaitingScreen } from "@/components/party/WaitingScreen";
+import { releaseGame, watchGame } from "@/lib/game-cleanup";
 import { useMatchStart } from "@/lib/use-match-start";
 import { TalkNotice } from "@/components/party/TalkNotice";
 import type { TalkState } from "@/lib/use-talk-rule";
@@ -179,6 +180,11 @@ function RealUnityBinaryMount({
       }
     );
   }, [isLoaded, sendMessage, onSendMessageReady]);
+
+  useEffect(() => {
+    watchGame();
+    return releaseGame;
+  }, []);
 
   const hasFailed = Boolean(initialisationError);
   useEffect(() => {

@@ -218,7 +218,7 @@ export default function PartyRoomPage() {
             })
           );
         },
-        onReconnected: () => {
+        onConnected: () => {
           void loadPartyData();
         },
       }

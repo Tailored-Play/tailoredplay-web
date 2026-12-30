@@ -13,6 +13,8 @@ const COUNT_FROM = 3;
 /** A build from before the ready step says it runs, but never says in which phase. */
 const OLD_BUILD_MS = 4000;
 const REPEAT_START_MS = 2000;
+/** On a bad connection a game can say "waiting" for a moment in the middle of a match. */
+const COVER_AGAIN_MS = 3000;
 
 const NOT_YET = { loaded: false, ready: false, go: 0 as const };
 
@@ -47,6 +49,7 @@ export function useMatchStart({
 }) {
   const [phase, setPhase] = useState<MatchPhase | null>(null);
   const [hasPlayed, setHasPlayed] = useState(false);
+  const [isCovered, setIsCovered] = useState(true);
   const [isOldBuild, setIsOldBuild] = useState(false);
   const [isReady, setIsReady] = useState(false);
   /** 0 before, 1 while the timer runs, 2 once the match may start. It never goes back. */
@@ -56,6 +59,7 @@ export function useMatchStart({
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let coverTimer: ReturnType<typeof setTimeout> | undefined;
     const handleGame = (e: Event) => {
       const detail = (e as CustomEvent<TailoredUnityEventDetail>).detail;
       if (detail?.type === "OnUnityReady") {
@@ -66,12 +70,20 @@ export function useMatchStart({
         const name = detail.payload?.phase as MatchPhase;
         const next = PHASES.includes(name) ? name : "playing";
         setPhase(next);
-        if (next !== "waiting") setHasPlayed(true);
+        if (next === "waiting") {
+          coverTimer ??= setTimeout(() => setIsCovered(true), COVER_AGAIN_MS);
+        } else {
+          clearTimeout(coverTimer);
+          coverTimer = undefined;
+          setIsCovered(false);
+          setHasPlayed(true);
+        }
       }
     };
     window.addEventListener("TailoredUnityEvent", handleGame);
     return () => {
       clearTimeout(timer);
+      clearTimeout(coverTimer);
       window.removeEventListener("TailoredUnityEvent", handleGame);
     };
   }, []);
@@ -120,7 +132,7 @@ export function useMatchStart({
 
   return {
     /** Whether the waiting screen covers the game. */
-    isWaiting: !isOver && (phase === null ? !(isOldBuild && go === 2) : phase === "waiting"),
+    isWaiting: !isOver && isCovered && !(phase === null && isOldBuild && go === 2),
     /** Too many players left during the match. The game goes on by itself when they return. */
     isPaused: hasPlayed && phase === "waiting",
     players,

@@ -14,7 +14,7 @@ export interface PartyRealtimeHandlers {
   onChatMessage?: (message: PartyMessage) => void;
   onUnityEvent?: (payload: unknown) => void;
   onAdBreakTriggered?: (placement: string) => void;
-  onReconnected?: () => void;
+  onConnected?: () => void;
   onConnectionChange?: (isConnected: boolean) => void;
 }
 
@@ -196,7 +196,6 @@ export function subscribeToPartyRealtime(
   }
 
   const topic = `party:${partyId}`;
-  let hasSubscribedOnce = false;
   let disposed = false;
 
   const channel = supabase.channel(topic, {
@@ -367,10 +366,8 @@ export function subscribeToPartyRealtime(
           event: "roster_changed",
           payload: { partyId },
         });
-        if (hasSubscribedOnce) {
-          handlers.onReconnected?.();
-        }
-        hasSubscribedOnce = true;
+        // Changes made while this page was not connected, also before the first time, were never announced to it
+        handlers.onConnected?.();
       }
     });
   })();

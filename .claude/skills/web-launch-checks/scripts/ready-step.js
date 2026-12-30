@@ -81,6 +81,17 @@ const sql = async (text) => (await fetch(`${SUPA}/sql`, { method: "POST", body: 
   check("an unknown phase counts as playing", await gone(late));
 
   await phase(guest, "playing");
+  const toldBefore = guest.told;
+  await guest.evaluate(() => {
+    window.__flashes = 0;
+    new MutationObserver(() => document.querySelector("section[aria-labelledby=waiting-title]") && window.__flashes++).observe(document.body, { childList: true, subtree: true });
+  });
+  await phase(guest, "waiting");
+  await guest.waitForTimeout(1500);
+  await phase(guest, "tutorial");
+  await guest.waitForTimeout(3500);
+  check("a short waiting on a bad connection does not flash the art", (await guest.evaluate(() => window.__flashes)) === 0);
+  check("but the game is told again at once", guest.told > toldBefore);
   await phase(guest, "waiting");
   check("when too many leave, the page says so", ...(await says(guest, "Waiting for players to come back")));
   check("without asking again", (await button(guest).count()) === 0);
@@ -114,7 +125,25 @@ const sql = async (text) => (await fetch(`${SUPA}/sql`, { method: "POST", body: 
   for (const page of [host, guest, late]) await button(page).click();
   await host.waitForFunction(() => window.__ready >= 3, null, { timeout: 60000 });
   const opened = await Promise.all([host, guest, late].map((page) => screen(page).waitFor({ state: "detached", timeout: 40000 }).then(() => true, () => false)));
-  check("an old build still opens", opened.every(Boolean), opened.join());
+  check("an old build still opens", opened.every(Boolean), (await Promise.all([host, guest, late].map(async (page) => `${await page.evaluate(() => window.__ready)} ${await screen(page).innerText().catch(() => "open")}`))).join(" | ").replace(/\s+/g, " "));
+
+  // A guest whose live connection is slow, while the host starts at once
+  await Promise.all([host, guest, late].map((page) => page.context().close()));
+  const quick = await open(BASE);
+  await quick.getByRole("button", { name: "Host a party" }).click();
+  await quick.waitForURL("**/party/*");
+  const slowContext = await browser.newContext({ bypassCSP: true, locale: "en-US" });
+  const slow = await slowContext.newPage();
+  await slow.addInitScript(() => {
+    const send = WebSocket.prototype.send;
+    WebSocket.prototype.send = function (data) {
+      setTimeout(() => this.readyState === 1 && send.call(this, data), 1500);
+    };
+  });
+  slow.goto(quick.url()).catch(() => {});
+  await quick.getByText("Players (2/8)").waitFor();
+  await quick.getByRole("button", { name: "Start for everyone" }).click();
+  check("a guest who is still connecting sees the start", await button(slow).waitFor({ timeout: 10000 }).then(() => true, () => false));
 
   await browser.close();
   console.log(failures ? `${failures} failed` : "all passed");
