@@ -30,6 +30,13 @@ const BASE = process.env.BASE ?? "http://localhost:3068";
     await host.getByRole("button", { name: i === 1 ? "Start for everyone" : "Play again" }).click();
     await Promise.all([host, guest].map((p) => p.waitForFunction((n) => window.__ready >= n, i, { timeout: 40000 })));
     await host.waitForTimeout(3000);
+    // The browser clears a finished game when it likes, so ask for it before measuring
+    for (const page of [host, guest]) {
+      const tab = await page.context().newCDPSession(page);
+      await tab.send("HeapProfiler.collectGarbage");
+      await tab.detach();
+    }
+    await host.waitForTimeout(1000);
     sizes.push(await biggestTab());
     await host.getByRole("button", { name: "Finish and see standings" }).click();
     await host.getByRole("button", { name: "Play again" }).waitFor();
