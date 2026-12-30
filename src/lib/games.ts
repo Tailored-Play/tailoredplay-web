@@ -116,6 +116,10 @@ export const sortGames = (rows: Array<Partial<Game> & { slug: string }>) =>
         a.sort_order - b.sort_order || b.created_at.localeCompare(a.created_at)
     );
 
+/** Concept art for the waiting screen, 1920 x 1080, by slug. Without one the cover is shown. */
+const WAITING_ART: Record<string, string> = {};
+export const waitingArt = (game: Game) => WAITING_ART[game.slug] ?? game.thumbnail_url;
+
 /** The parts of a game that players read, in their language. */
 export function gameText(game: Game, lang: Lang) {
   const own = lang === "es" ? game.translations?.es : undefined;

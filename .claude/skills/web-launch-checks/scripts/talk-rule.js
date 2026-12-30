@@ -40,8 +40,8 @@ const sql = async (text) => (await fetch(`${SUPA}/sql`, { method: "POST", body: 
   check("in the lobby no message closes the chat", (await write.count()) === 1);
 
   await host.getByRole("button", { name: "Start for everyone" }).click();
-  await host.getByRole("button", { name: "I am muted" }).click();
-  await guest.getByRole("button", { name: "Ya me silencié" }).click();
+  await host.getByRole("button", { name: "I'm muted and ready" }).click();
+  await guest.getByRole("button", { name: "Silencio y listo" }).click();
   check("the chat is open while the game waits", (await write.count()) === 1);
   await say(host, "one_word");
   await say(host, "free");
@@ -56,7 +56,7 @@ const sql = async (text) => (await fetch(`${SUPA}/sql`, { method: "POST", body: 
   await closed.waitFor();
   const notice = host.getByText("No talking now.");
   check("the chat closes and the game says so", (await write.count()) === 0 && (await notice.isVisible()));
-  check("emoji and GIFs close too", (await emojis.count()) === 0 && (await host.getByRole("button", { name: /^(Emojis|GIFs)$/ }).count()) === 0);
+  check("emoji and GIFs close too", (await emojis.count()) === 0 && (await host.getByRole("button", { name: /^(Emojis|GIF)$/ }).count()) === 0);
   check("each page follows its own game", (await escribir.count()) === 1);
   await say(guest, "muted");
   await guest.getByText("Durante la partida de Abyssal Relics").waitFor();
@@ -95,9 +95,8 @@ const sql = async (text) => (await fetch(`${SUPA}/sql`, { method: "POST", body: 
 
   // Someone joins during the match, and their game says "muted" at once
   const late = await open(host.url(), "en-US");
-  await late.getByRole("button", { name: "I am muted" }).waitFor();
+  await late.getByText("Nobody may talk in this game.").waitFor();
   await say(late, "muted");
-  await late.getByRole("button", { name: "I am muted" }).click();
   await late.getByText("Nobody can talk during a match of Abyssal Relics.").waitFor();
   check("a late player gets the warning and a closed chat", (await late.getByPlaceholder("Message everyone").count()) === 0);
   await say(late, "free");
@@ -118,7 +117,7 @@ const sql = async (text) => (await fetch(`${SUPA}/sql`, { method: "POST", body: 
   await escribir.waitFor();
   check("standings open the chat for everyone", true);
   await host.getByRole("button", { name: "Play again" }).click();
-  await host.getByRole("button", { name: "I am muted" }).click();
+  await host.getByRole("button", { name: "I'm muted and ready" }).click();
   check("the next round starts open", (await write.count()) === 1);
 
   await sql("update games set needs_mute = false where slug = 'abyssal-relics'");

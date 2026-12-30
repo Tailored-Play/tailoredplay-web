@@ -3,7 +3,7 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { EventPacket, OrderedEvents } from "@/lib/realtime/ordered-events";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { notifyBroadcast } from "@/lib/store/platform-store";
+import { notifyBroadcast, subscribeToPlatformEvents } from "@/lib/store/platform-store";
 import type { PartyMessage } from "@/types/database";
 
 export interface PartyRealtimeHandlers {
@@ -20,7 +20,13 @@ export interface PartyRealtimeHandlers {
 
 const activeParties = new Map<
   string,
-  { channel: RealtimeChannel; events: OrderedEvents }
+  {
+    channel: RealtimeChannel;
+    events: OrderedEvents;
+    /** Sends this player's presence, with how far they are before a match. */
+    track: () => void;
+    tellStartStates: () => void;
+  }
 >();
 
 /** The host sends the full match state every second, so only the newest matters. */
@@ -101,6 +107,74 @@ export function broadcastPartyRosterChanged(partyId: string): void {
   }
 }
 
+// -----------------------------------------------------------------------------
+// The ready step before a match
+// -----------------------------------------------------------------------------
+
+/** What one player's page tells the others before a match. */
+export interface StartState {
+  /** The match it is about. Anything else is from an earlier round. */
+  match: string;
+  loaded: boolean;
+  ready: boolean;
+  /** 0 before, 1 while the timer runs, 2 once the match may start. */
+  go: 0 | 1 | 2;
+}
+
+type StartWatcher = (partyId: string, states: Record<string, StartState>) => void;
+const startWatchers = new Set<StartWatcher>();
+/** This player's own state, told again whenever the channel connects. */
+let myStart: { partyId: string; userId: string; state: StartState } | null = null;
+
+/** Tells the party how far this player is. Presence keeps it for whoever joins later. */
+export function shareStartState(partyId: string, userId: string, state: StartState): void {
+  myStart = { partyId, userId, state };
+  if (getSupabaseBrowserClient()) activeParties.get(partyId)?.track();
+  else notifyBroadcast({ type: "START_STATE", partyId, payload: { [userId]: state } });
+}
+
+/** Two tabs of one player count as the one that is further. */
+function furthest(states: StartState[]): StartState {
+  const last = states[states.length - 1];
+  return states
+    .filter((s) => s.match === last.match)
+    .reduce((a, b) => ({
+      match: a.match,
+      loaded: a.loaded || b.loaded,
+      ready: a.ready || b.ready,
+      go: Math.max(a.go, b.go) as StartState["go"],
+    }));
+}
+
+/** Calls back with everyone's state, now and on every change. */
+export function watchStartStates(
+  partyId: string,
+  onChange: (states: Record<string, StartState>) => void
+): () => void {
+  if (getSupabaseBrowserClient()) {
+    const watcher: StartWatcher = (id, states) => {
+      if (id === partyId) onChange(states);
+    };
+    startWatchers.add(watcher);
+    activeParties.get(partyId)?.tellStartStates();
+    return () => {
+      startWatchers.delete(watcher);
+    };
+  }
+  // Without a database the tabs of one browser tell each other, and greet whoever is new
+  let known: Record<string, StartState> = {};
+  return subscribeToPlatformEvents((packet) => {
+    if (packet.type !== "START_STATE" || packet.partyId !== partyId) return;
+    const news = packet.payload as Record<string, StartState>;
+    const isNew = Object.keys(news).some((id) => known[id]?.match !== news[id].match);
+    known = { ...known, ...news };
+    onChange(known);
+    if (isNew && myStart?.partyId === partyId && !(myStart.userId in news)) {
+      shareStartState(partyId, myStart.userId, myStart.state);
+    }
+  });
+}
+
 /**
  * Subscribes a user to a single private Supabase Realtime channel per party:
  * - Explicitly sets the Realtime JWT via `setAuth()` before subscribing (required for `private: true`)
@@ -148,7 +222,23 @@ export function subscribeToPartyRealtime(
         : null,
   });
 
-  activeParties.set(partyId, { channel, events });
+  let isJoined = false;
+  const onlineAt = new Date().toISOString();
+  const track = () => {
+    if (!isJoined) return;
+    const start = myStart?.partyId === partyId && myStart.userId === user.id ? myStart.state : undefined;
+    void channel.track({ userId: user.id, username: user.username, onlineAt, start });
+  };
+  const tellStartStates = () => {
+    const states = Object.entries(channel.presenceState<{ start?: StartState }>()).flatMap(
+      ([id, metas]): Array<[string, StartState]> => {
+        const starts = metas.flatMap((meta) => meta.start ?? []);
+        return starts.length ? [[id, furthest(starts)]] : [];
+      }
+    );
+    startWatchers.forEach((tell) => tell(partyId, Object.fromEntries(states)));
+  };
+  activeParties.set(partyId, { channel, events, track, tellStartStates });
 
   const extractOnlineIds = (): string[] => {
     const state = channel.presenceState();
@@ -175,6 +265,7 @@ export function subscribeToPartyRealtime(
       handlers.onMembersChanged?.(extractOnlineIds());
     })
     .on("presence", { event: "sync" }, () => {
+      tellStartStates();
       handlers.onMembersChanged?.(extractOnlineIds());
     })
     .on("presence", { event: "join" }, () => {
@@ -259,6 +350,7 @@ export function subscribeToPartyRealtime(
 
     channel.subscribe(async (status, err) => {
       if (disposed) return;
+      isJoined = status === "SUBSCRIBED";
       if (status !== "SUBSCRIBED") {
         events.disconnected();
         handlers.onConnectionChange?.(false);
@@ -268,11 +360,7 @@ export function subscribeToPartyRealtime(
       } else {
         events.connected();
         handlers.onConnectionChange?.(true);
-        await channel.track({
-          userId: user.id,
-          username: user.username,
-          onlineAt: new Date().toISOString(),
-        });
+        track();
         // Announce our presence to peers already in the room
         void channel.send({
           type: "broadcast",

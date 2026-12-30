@@ -13,6 +13,8 @@ import {
   TailoredInitializeSessionPayload,
   TailoredUnityEventDetail,
 } from "@/types/database";
+import { WaitingScreen } from "@/components/party/WaitingScreen";
+import { useMatchStart } from "@/lib/use-match-start";
 import { TalkNotice } from "@/components/party/TalkNotice";
 import type { TalkState } from "@/lib/use-talk-rule";
 import { AdOverlayController } from "@/components/ads/AdOverlayController";
@@ -46,6 +48,10 @@ import {
 } from "lucide-react";
 
 const IS_DEV = process.env.NODE_ENV === "development";
+
+const isTypingIn = (target: EventTarget | null) =>
+  target instanceof HTMLElement &&
+  (/^(input|textarea|select)$/i.test(target.tagName) || target.isContentEditable);
 
 /**
  * Critical WebGL Browser Safeguard #2:
@@ -132,6 +138,7 @@ interface RealUnityBinaryMountProps {
   onSendMessageReady: (
     sendFn: (go: string, method: string, param?: string) => void,
   ) => void;
+  onFailed: () => void;
 }
 
 /**
@@ -143,6 +150,7 @@ function RealUnityBinaryMount({
   prefix,
   compressionType,
   onSendMessageReady,
+  onFailed,
 }: RealUnityBinaryMountProps) {
   const { t } = useLang();
   const cleanBase = baseUrl.replace(/\/$/, "");
@@ -171,6 +179,11 @@ function RealUnityBinaryMount({
       }
     );
   }, [isLoaded, sendMessage, onSendMessageReady]);
+
+  const hasFailed = Boolean(initialisationError);
+  useEffect(() => {
+    if (hasFailed) onFailed();
+  }, [hasFailed, onFailed]);
 
   if (initialisationError) {
     return (
@@ -327,6 +340,8 @@ export function UnityGameCanvas({
   const [receivedSession, setReceivedSession] =
     useState<TailoredInitializeSessionPayload | null>(null);
   const [isUnloading, setIsUnloading] = useState(false);
+  const [hasFailed, setHasFailed] = useState(false);
+  const handleFailed = useCallback(() => setHasFailed(true), []);
 
   const sendMessageRef = useRef<
     (go: string, method: string, param?: string) => void
@@ -378,6 +393,19 @@ export function UnityGameCanvas({
     [appendLog]
   );
 
+  const start = useMatchStart({
+    partyId: party.id,
+    matchId,
+    userId: currentUser.id,
+    isHost,
+    isOver,
+    members,
+    onStart: () => dispatchToUnity("TailoredManager", "StartMatch", ""),
+  });
+  // A game that cannot run shows its message instead of the art
+  const isWaiting = start.isWaiting && !hasFailed && (IS_DEV || hasRealBinary !== false);
+  const canPlayWithKeys = !isOver && !isWaiting;
+
   // Build the InitializeSession payload
   const buildSessionPayload = useCallback((): TailoredInitializeSessionPayload => {
     return {
@@ -403,6 +431,7 @@ export function UnityGameCanvas({
           generateAvatarUrl(m.profile?.username || m.user_id),
         isHost: m.user_id === party.host_id,
       })),
+      readyOnWeb: true,
     };
   }, [
     party,
@@ -742,32 +771,18 @@ export function UnityGameCanvas({
 
   // Critical WebGL Safeguard #1: Keyboard Capture Guard
   useEffect(() => {
-    if (isOver) sendMessageRef.current("TailoredManager", "SetKeyboardCapture", "false");
+    if (start.isLoaded) {
+      sendMessageRef.current("TailoredManager", "SetKeyboardCapture", String(canPlayWithKeys && !isTypingIn(document.activeElement)));
+    }
     const handleFocusIn = (e: FocusEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (!target) return;
-      const tag = target.tagName.toLowerCase();
-      if (
-        tag === "input" ||
-        tag === "textarea" ||
-        tag === "select" ||
-        target.isContentEditable
-      ) {
+      if (isTypingIn(e.target)) {
         dispatchToUnity("TailoredManager", "SetKeyboardCapture", "false");
       }
     };
 
     const handleFocusOut = (e: FocusEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (!target) return;
-      const tag = target.tagName.toLowerCase();
-      if (
-        tag === "input" ||
-        tag === "textarea" ||
-        tag === "select" ||
-        target.isContentEditable
-      ) {
-        dispatchToUnity("TailoredManager", "SetKeyboardCapture", String(!isOver));
+      if (isTypingIn(e.target)) {
+        dispatchToUnity("TailoredManager", "SetKeyboardCapture", String(canPlayWithKeys));
       }
     };
 
@@ -777,7 +792,7 @@ export function UnityGameCanvas({
       window.removeEventListener("focusin", handleFocusIn);
       window.removeEventListener("focusout", handleFocusOut);
     };
-  }, [dispatchToUnity, isOver]);
+  }, [dispatchToUnity, canPlayWithKeys, start.isLoaded]);
 
   // Leaving the game view unmounts <Unity>, which quits the game itself.
   // Quitting here as well makes that second quit never finish, and the
@@ -947,6 +962,7 @@ export function UnityGameCanvas({
             </button>
           </div>
         )}
+        {isWaiting && <WaitingScreen game={game} start={start} />}
         <TalkNotice talk={talk} />
         <AdOverlayController
           isOpen={adBreakState.isOpen}
@@ -966,6 +982,7 @@ export function UnityGameCanvas({
             prefix={game.build_file_prefix || "Build"}
             compressionType={compressionType}
             onSendMessageReady={handleSendMessageReady}
+            onFailed={handleFailed}
           />
         ) : hasRealBinary === null ? (
           <div className="flex h-full w-full items-center justify-center bg-slate-950 p-6 text-center">

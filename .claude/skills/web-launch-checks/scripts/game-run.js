@@ -10,6 +10,7 @@ const t0=Date.now(), T=()=>((Date.now()-t0)/1e3).toFixed(1)+'s';
  await h.click('main button:has-text("Host a party")');await h.waitForURL('**/party/*');
  const g=await open(h.url(),'guest');await g.waitForTimeout(1000);
  console.log(T(),'launch');await h.locator('button',{hasText:'Start for everyone'}).first().dispatchEvent('click');
+ for(const p of [h,g])await p.getByRole('button',{name:"I'm ready"}).click();
  for(let i=0;i<11;i++){await h.waitForTimeout(3000);
   const s=await h.evaluate(()=>({ad:!!document.body.innerText.match(/Short ad break/i),load:document.body.innerText.match(/Runtime \((\d+)%/)?.[1],n:__ev.length,last:__ev.slice(-2).map(x=>x.join(':'))})).catch(e=>'blocked');
   console.log(T(),'host',JSON.stringify(s)); if(s.n>4&&!s.ad)break;}

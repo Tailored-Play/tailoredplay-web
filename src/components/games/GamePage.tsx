@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { GameCard, GameFacts, GamePicture } from "@/components/games/GameCard";
 import { useHostParty } from "@/components/home/PartyDoor";
+import { CREDITS } from "@/lib/credits";
 import { gameText } from "@/lib/games";
 import { useLang } from "@/lib/i18n";
 import { useGames } from "@/lib/use-games";
@@ -143,6 +144,14 @@ export function GamePage({ slug }: { slug: string }) {
             ))}
           </ol>
         </section>
+      )}
+
+      {CREDITS[game.slug] && (
+        <p className="mt-8">
+          <Link href={`/credits#${game.slug}`} className="link">
+            {t("Credits of this game", "Créditos de este juego")}
+          </Link>
+        </p>
       )}
 
       {others.length > 0 && (

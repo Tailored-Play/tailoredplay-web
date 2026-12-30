@@ -197,7 +197,7 @@ const sql = async (text) =>
       await page.waitForFunction(() => document.querySelector("#chosen-title")?.textContent === "Abyssal Relics");
       await start.click();
       for (const [who, p] of [["host", page], ["guest", guest]]) {
-        const muted = p.getByRole("button", { name: t("I am muted", "Ya me silencié") });
+        const muted = p.getByRole("button", { name: t("I'm muted and ready", "Silencio y listo") });
         await muted.waitFor({ timeout: 15000 }).catch(() => {});
         ok(`the ${who} is asked to mute`, (await muted.count()) === 1);
         if (who === "host") await page.screenshot({ path: `show-mute-${locale}.png` });

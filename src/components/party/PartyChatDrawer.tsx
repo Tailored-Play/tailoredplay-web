@@ -428,7 +428,7 @@ export function PartyChatDrawer({
         </button>
         <button
           type="button"
-          aria-label={t("GIFs", "GIFs")}
+          aria-label="GIF"
           aria-expanded={openPanel === "gif"}
           onClick={() => setOpenPanel((p) => (p === "gif" ? null : "gif"))}
           className={`btn px-2.5 text-xs font-extrabold tracking-wide ${

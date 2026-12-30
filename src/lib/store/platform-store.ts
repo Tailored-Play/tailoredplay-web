@@ -97,7 +97,8 @@ export interface BroadcastEventPacket {
     | "UNITY_CUSTOM_EVENT"
     | "PARTY_STATE_CHANGED"
     | "PARTY_AD_BREAK_TRIGGERED"
-    | "PARTY_AD_STATUS_UPDATED";
+    | "PARTY_AD_STATUS_UPDATED"
+    | "START_STATE";
   key?: string;
   partyId?: string;
   payload?: unknown;

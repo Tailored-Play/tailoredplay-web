@@ -12,6 +12,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...games.map((game) => `/games/${game.slug}`),
     "/passes",
     "/help",
+    "/credits",
     "/contact",
     "/terms",
     "/privacy",

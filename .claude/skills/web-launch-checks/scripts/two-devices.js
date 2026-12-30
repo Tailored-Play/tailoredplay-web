@@ -79,6 +79,7 @@ const net = async (body) =>
   await host.locator("button", { hasText: "Start for everyone" }).first().click();
   await guest.locator("canvas").waitFor();
   check("the host starts the game for the guest", true);
+  await Promise.all([host, guest].map((p) => p.getByRole("button", { name: "I'm ready" }).click()));
   await Promise.all([host, guest].map((p) => p.waitForFunction(() => window.__ready, null, { timeout: 90000 })));
   await guest.waitForFunction(() => window.__unity.includes("__tp_mp_snapshot"), null, { timeout: 30000 });
   check("the guest's game receives the host's match", true);

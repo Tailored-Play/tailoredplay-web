@@ -34,7 +34,6 @@ import {
   ScoreEntry,
 } from "@/types/database";
 import { InvitePanel } from "@/components/party/InvitePanel";
-import { MutePrompt } from "@/components/party/MutePrompt";
 import { PartyChatDrawer } from "@/components/party/PartyChatDrawer";
 import { PartyLobby } from "@/components/party/PartyLobby";
 import { PartyTimer } from "@/components/party/PartyTimer";
@@ -71,7 +70,6 @@ export default function PartyRoomPage() {
   const [isRealtimeConnected, setIsRealtimeConnected] = useState(false);
 
   const [isStarting, setIsStarting] = useState(false);
-  const [mutedRound, setMutedRound] = useState<number | null>(null);
   const shelf = useShelf();
   const { group, setGroup } = useGroup();
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
@@ -269,6 +267,7 @@ export default function PartyRoomPage() {
       }
       if (
         packet.type === "UNITY_CUSTOM_EVENT" ||
+        packet.type === "START_STATE" ||
         packet.type === "PARTY_AD_BREAK_TRIGGERED"
       ) {
         return;
@@ -604,7 +603,13 @@ export default function PartyRoomPage() {
                 />
               </div>
             )}
-            {isPlaying ? null : party.status === "leaderboard" ? (
+            {isPlaying ? (
+              <p className="mt-3 text-right">
+                <Link href={`/credits#${currentGame.slug}`} target="_blank" className="link">
+                  {t("Credits of this game", "Créditos de este juego")}
+                </Link>
+              </p>
+            ) : party.status === "leaderboard" ? (
               <Standings
                 members={members}
                 scores={scores}
@@ -663,13 +668,6 @@ export default function PartyRoomPage() {
         </div>
       </div>
 
-      {isPlaying && currentGame.needs_mute && (
-        <MutePrompt
-          game={currentGame}
-          isOpen={mutedRound !== party.current_round}
-          onClose={() => setMutedRound(party.current_round)}
-        />
-      )}
       <HostUpgradeModal
         isOpen={isUpgradeModalOpen}
         onClose={() => setIsUpgradeModalOpen(false)}

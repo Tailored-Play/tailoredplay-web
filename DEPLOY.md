@@ -46,6 +46,11 @@ vinext, which runs the same Next.js code (`vite.config.mts`, `cloudflare.config.
    build and publish, or the next one turns GIF search off. The key `GIPHY_API_KEY` is already in
    Cloudflare and in `.env.local` on Ale's laptop. It allows 100 requests an hour for the whole site.
 
+9. **The ready step and credits.** The site covers a game until it leaves the phase `waiting`
+   (`MatchPhase`) and starts it with `StartMatch`. Builds from before this still open: with no phase
+   4 seconds after loading, the art goes when the timer ends. Put a game's credits in `src/lib/credits.ts`
+   before its build goes public, and its concept art in `WAITING_ART` in `src/lib/games.ts`.
+
 ## Trying payments
 `TEST_SITE=true` builds and publishes a second copy at `test.tailoredplay.net`, so a test card
 can never pay on the real site. It uses the real database: turn a pass on in "Prices and ads" only

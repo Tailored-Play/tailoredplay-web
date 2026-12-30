@@ -35,6 +35,8 @@ Other agents share this checkout, so test a private copy, not `web/` itself.
 | `pass-sale.js` | sale prices of passes: the admin fields, the shop in both languages, codes against a sale, the charged price. Same setup as `passes-flow.js`; run it after that one, or on a fresh database |
 | `talk-rule.js` | a game that asks for silence: lobby reminder, closed chat, notices in both languages, and every way the chat opens again. Same setup as `passes-flow.js` |
 | `late-score.js` | scores that arrive late, twice or out of order count for their own round, with a real Unity build. Same setup as `passes-flow.js` |
+| `ready-step.js` | the waiting screen: everyone ready, the timer, late players, reloads, starting without someone, and builds from before the ready step. Same setup as `passes-flow.js`, with the Abyssal Relics build |
+| `credits.js` | the credits page and its links, in both languages |
 | `passes-flow.js` | sign-in, promo codes, payment, starting and returning a pass, cancellation requests, refunds and the admin page, end to end against stand-ins |
 
 For `passes-flow.js`, run from the copy (it must contain `.claude` and `supabase`):

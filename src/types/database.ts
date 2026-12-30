@@ -301,6 +301,8 @@ export interface TailoredInitializeSessionPayload {
   roundNumber: number;
   currentUser: TailoredBridgeUser;
   partyMembers: TailoredBridgeUser[];
+  /** This site has the ready step, so the game waits for StartMatch. */
+  readyOnWeb: boolean;
 }
 
 export interface TailoredAdStatusPayload {
@@ -317,7 +319,8 @@ export type TailoredUnityEventType =
   | "RequestRewardedAd"
   | "NotifyGameEnded"
   | "BroadcastPartyEvent"
-  | "SetChatRule";
+  | "SetChatRule"
+  | "MatchPhase";
 
 export interface TailoredUnityEventDetail {
   type: TailoredUnityEventType;
@@ -333,5 +336,7 @@ export interface TailoredUnityEventDetail {
     data?: string;
     /** The talking rule: "free" or "muted". More may come later. */
     rule?: string;
+    /** What the game is doing: "waiting", "tutorial", "countdown", "playing" or "ended". */
+    phase?: string;
   };
 }

@@ -11,6 +11,7 @@ export function Footer() {
     { href: "/games", label: t("Games", "Juegos") },
     { href: "/passes", label: t("Passes", "Pases") },
     { href: "/help", label: t("Help", "Ayuda") },
+    { href: "/credits", label: t("Credits", "Créditos") },
     { href: "/contact", label: t("Contact", "Contacto") },
     { href: "/terms", label: t("Terms", "Términos") },
     { href: "/refunds", label: t("Refunds", "Reembolsos") },

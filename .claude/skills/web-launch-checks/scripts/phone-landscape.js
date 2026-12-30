@@ -6,7 +6,9 @@ await p.locator('button',{hasText:'Host a party'}).click();await p.waitForURL('*
 const g=await c.newPage();await g.goto(p.url());await p.bringToFront();
 await p.locator('button:enabled',{hasText:'Start for everyone'}).first().dispatchEvent('click');
 const box=()=>p.evaluate(()=>{const c=document.querySelector('canvas');const r=c?.getBoundingClientRect();return {canvas:r&&[r.x,r.y,r.width,r.height].map(Math.round),overflow:document.documentElement.scrollWidth-innerWidth,rotate:!!document.body.innerText.match(/Turn your phone sideways/)}});
-await p.waitForSelector('canvas');await p.waitForTimeout(12000);console.log('landscape',JSON.stringify(await box()));await p.screenshot({path:'land1.png'});
+await p.waitForSelector('canvas');await p.waitForTimeout(1500);await p.screenshot({path:'land0.png'});
+for(const q of [g,p]){await q.bringToFront();await q.getByRole('button',{name:"I'm ready"}).click()}
+await p.waitForTimeout(15000);console.log('landscape',JSON.stringify(await box()));await p.screenshot({path:'land1.png'});
 await p.locator('[aria-label="Show party page"]').click();await p.waitForTimeout(500);console.log('party page shown',JSON.stringify(await box()));await p.screenshot({path:'land2.png'});
 await p.locator('[aria-label="Fill screen with game"]').click();await p.waitForTimeout(300);console.log('full again',JSON.stringify(await box()));
 await p.setViewportSize({width:375,height:812});await p.waitForTimeout(1000);console.log('portrait',JSON.stringify(await box()));await p.screenshot({path:'port.png'});
