@@ -106,8 +106,10 @@ export function GameCard({
         </Title>
         <p className="flex-1 text-ink-soft">{text.tagline || text.description}</p>
         <GameFacts game={game} />
-        {game.coming_soon && (
-          <p className="font-semibold text-link">{t("Coming soon", "Próximamente")}</p>
+        {(game.early_access || game.coming_soon) && (
+          <p className="font-semibold text-link">
+            {game.early_access ? t("Early access for you", "Acceso anticipado para vos") : t("Coming soon", "Próximamente")}
+          </p>
         )}
         {onQueue && (
           <button

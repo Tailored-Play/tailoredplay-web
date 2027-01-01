@@ -52,7 +52,7 @@ export const toSlug = (title: string) =>
 // The fields of a game that the loader changes
 // -----------------------------------------------------------------------------
 
-export type GameFields = Omit<Game, "id" | "created_at" | "is_published">;
+export type GameFields = Omit<Game, "id" | "created_at" | "is_published" | "early_access">;
 
 /** Where a new game starts. */
 export const NEW_GAME: GameFields = {

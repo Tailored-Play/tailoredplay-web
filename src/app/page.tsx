@@ -10,6 +10,7 @@ import { JoinForm, useHostParty } from "@/components/home/PartyDoor";
 import { hasActivePass } from "@/lib/passes";
 import { useLang } from "@/lib/i18n";
 import { isShowcaseOpen, showcaseRows } from "@/lib/showcase";
+import { isGameOpen } from "@/lib/games";
 import { useGames } from "@/lib/use-games";
 import { useGroup } from "@/lib/use-group";
 import { useShelf } from "@/lib/use-shelf";
@@ -32,7 +33,7 @@ export default function HomePage() {
     [isOpen, games, shelf, group]
   );
   const spotlight = useSpotlight(rows);
-  const star = spotlight.stop?.game ?? games?.find((g) => !g.coming_soon) ?? games?.[0] ?? null;
+  const star = spotlight.stop?.game ?? games?.find(isGameOpen) ?? games?.[0] ?? null;
 
   const steps = [
     {

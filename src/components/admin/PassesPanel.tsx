@@ -4,7 +4,9 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   createPromoCode,
   findPeople,
+  giveGame,
   grantPass,
+  listGameAccess,
   listPromoCodes,
   PLAN_TITLES,
   randomCode,
@@ -12,9 +14,11 @@ import {
   setDiscount,
   setPromoCodeActive,
   setPromoCodeStacks,
+  takeGameBack,
 } from "@/lib/passes";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
-import { Person, PlanType, PromoCode } from "@/types/database";
+import { getGames } from "@/lib/store/platform-store";
+import { Game, GameAccess, Person, PlanType, PromoCode } from "@/types/database";
 
 const PLANS = Object.entries(PLAN_TITLES) as Array<[PlanType, string]>;
 const inputClass = "field font-normal";
@@ -30,20 +34,26 @@ const EMPTY_CODE = {
   stacks: false,
 };
 
-/** Promo codes, and free passes or discounts for chosen people. */
+/** Promo codes, and games, free passes or discounts for chosen people. */
 export function PassesPanel({ onChanged }: { onChanged: () => void }) {
   const isOnline = isSupabaseConfigured();
   const [codes, setCodes] = useState<PromoCode[]>([]);
   const [people, setPeople] = useState<Person[]>([]);
+  const [games, setGames] = useState<Game[]>([]);
+  const [access, setAccess] = useState<GameAccess[] | null>(null);
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState(EMPTY_CODE);
   const [message, setMessage] = useState<string | null>(null);
 
   const load = useCallback(async (search: string) => {
-    const [nextCodes, nextPeople] = await Promise.all([
+    const [nextCodes, nextPeople, nextGames, nextAccess] = await Promise.all([
       listPromoCodes(),
       findPeople(search),
+      getGames(true),
+      listGameAccess(),
     ]);
+    setGames(nextGames);
+    setAccess(nextAccess);
     setCodes(nextCodes);
     setPeople(nextPeople);
   }, []);
@@ -281,9 +291,24 @@ export function PassesPanel({ onChanged }: { onChanged: () => void }) {
         </p>
         <ul className="mt-4 space-y-2">
           {people.map((p) => (
-            <PersonRow key={`${p.id}-${p.percent_off}`} person={p} act={act} />
+            <PersonRow key={`${p.id}-${p.percent_off}`} person={p} games={games} access={access} act={act} />
           ))}
         </ul>
+        {access !== null && access.length > 0 && (
+          <>
+            <h3 className="mt-6 text-xl">Who has which game</h3>
+            <ul className="mt-2 space-y-1.5">
+              {games.flatMap((game) => {
+                const names = access.filter((a) => a.game_id === game.id).map((a) => a.username);
+                return names.length ? (
+                  <li key={game.id}>
+                    <strong>{game.title}</strong> ({names.length}): {names.join(", ")}
+                  </li>
+                ) : [];
+              })}
+            </ul>
+          </>
+        )}
       </section>
     </div>
   );
@@ -291,14 +316,22 @@ export function PassesPanel({ onChanged }: { onChanged: () => void }) {
 
 function PersonRow({
   person,
+  games,
+  access,
   act,
 }: {
   person: Person;
+  games: Game[];
+  access: GameAccess[] | null;
   act: (action: () => Promise<void>, done: string) => Promise<void>;
 }) {
   const [plan, setPlan] = useState<PlanType>("pro_monthly");
   const [discount, setDiscountDraft] = useState(String(person.percent_off ?? 0));
   const name = person.email ?? person.username;
+  const own = games.filter((g) => access?.some((a) => a.user_id === person.id && a.game_id === g.id));
+  const others = games.filter((g) => !own.includes(g));
+  const [gameId, setGameId] = useState("");
+  const chosen = others.find((g) => g.id === gameId) ?? others[0];
 
   return (
     <li className="rounded-2xl bg-mist px-4 py-3">
@@ -369,6 +402,43 @@ function PersonRow({
           </button>
         </form>
       </div>
+      {access !== null && (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {chosen && (
+            <>
+              <select
+                aria-label={`Game for ${name}`}
+                value={chosen.id}
+                onChange={(e) => setGameId(e.target.value)}
+                className={`${inputClass} w-auto!`}
+              >
+                {others.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.title} ({!g.is_published ? "hidden" : g.coming_soon ? "coming soon" : "open to everyone"})
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => act(() => giveGame(person.id, chosen.id), `${name} can now host ${chosen.title}.`)}
+                className={buttonClass}
+              >
+                Give game
+              </button>
+            </>
+          )}
+          {own.map((g) => (
+            <button
+              key={g.id}
+              type="button"
+              onClick={() => act(() => takeGameBack(person.id, g.id), `${name} can no longer host ${g.title}.`)}
+              className={buttonClass}
+            >
+              Take back {g.title}
+            </button>
+          ))}
+        </div>
+      )}
     </li>
   );
 }

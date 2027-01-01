@@ -44,7 +44,7 @@ import { UnityGameCanvas } from "@/components/unity/UnityGameCanvas";
 import { WebBannerAdSlot } from "@/components/ads/AdOverlayController";
 import { HostUpgradeModal } from "@/components/ads/HostUpgradeModal";
 import { useLang } from "@/lib/i18n";
-import { MIN_PLAYERS, sizeProblem } from "@/lib/games";
+import { isGameOpen, MIN_PLAYERS, sizeProblem } from "@/lib/games";
 import { ANY_GROUP, gamesForGroup, nextInQueue, pickRandom } from "@/lib/showcase";
 import { useGroup } from "@/lib/use-group";
 import { useShelf } from "@/lib/use-shelf";
@@ -74,6 +74,7 @@ export default function PartyRoomPage() {
   const { group, setGroup } = useGroup();
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
 
+  const profileId = profile?.id ?? null;
   const loadPartyData = useCallback(async () => {
     if (!inviteCode) return;
     try {
@@ -88,7 +89,10 @@ export default function PartyRoomPage() {
 
       const [allGames, partyScores, partyMsgs, hostProf, roster] =
         await Promise.all([
-          getGames(false),
+          getGames(false, {
+            userId: profileId ?? undefined,
+            partyGameIds: [foundParty.current_game_id, ...(foundParty.game_queue ?? [])].filter((id) => id !== null),
+          }),
           getPartyScores(foundParty.id),
           getPartyMessages(foundParty.id),
           getProfileById(foundParty.host_id),
@@ -105,7 +109,7 @@ export default function PartyRoomPage() {
         err instanceof Error ? err.message : "Unable to sync party state"
       );
     }
-  }, [inviteCode]);
+  }, [inviteCode, profileId]);
 
   const profileRef = useRef(profile);
   useEffect(() => {
@@ -113,7 +117,6 @@ export default function PartyRoomPage() {
   }, [profile]);
 
   const joinedPartyIdRef = useRef<string | null>(null);
-  const profileId = profile?.id ?? null;
 
   // Automatically join party roster once per (profileId, party.id)
   useEffect(() => {
@@ -321,8 +324,14 @@ export default function PartyRoomPage() {
   }, [party, hostProfile, currentGame, monetization]);
 
   const playableGames = useMemo(
-    () => games.filter((g) => !g.coming_soon),
-    [games]
+    () =>
+      games.filter(
+        (g) =>
+          isGameOpen(g) ||
+          // A guest plays what the host brings
+          (!isHost && (g.id === party?.current_game_id || party?.game_queue?.includes(g.id)))
+      ),
+    [games, isHost, party?.current_game_id, party?.game_queue]
   );
 
   const queue = useMemo(

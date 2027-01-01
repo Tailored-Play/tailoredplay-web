@@ -8,6 +8,7 @@ import { RandomGame } from "@/components/games/RandomGame";
 import { SampleNote } from "@/components/games/SampleNote";
 import { useLang } from "@/lib/i18n";
 import { ANY_GROUP, buildQueue, gamesForGroup, isShowcaseOpen, pickRandom } from "@/lib/showcase";
+import { isGameOpen } from "@/lib/games";
 import { useGames } from "@/lib/use-games";
 import { useGroup } from "@/lib/use-group";
 import { useShelf } from "@/lib/use-shelf";
@@ -55,7 +56,7 @@ function Finder({ games }: { games: Game[] }) {
   const [random, setRandom] = useState<Game | null>(null);
 
   const shown = gamesForGroup(games, group);
-  const playable = shown.filter((g) => !g.coming_soon);
+  const playable = shown.filter(isGameOpen);
 
   // Skips mixes that would show the same games again
   const makeQueue = () => {
@@ -133,7 +134,7 @@ function Finder({ games }: { games: Game[] }) {
                 key={game.id}
                 game={game}
                 inQueue={queue.some((g) => g.id === game.id)}
-                onQueue={game.coming_soon ? undefined : () => toggle(game)}
+                onQueue={isGameOpen(game) ? () => toggle(game) : undefined}
               />
             ))}
           </div>

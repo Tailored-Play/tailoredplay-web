@@ -440,27 +440,50 @@ export async function getEntitlementLogs(): Promise<EntitlementLog[]> {
 // 3. GAMES CATALOG API
 // =============================================================================
 
-export async function getGames(includeUnpublished = false): Promise<Game[]> {
+/** The games an admin gave to this person. Empty in a database without migration 011. */
+async function getEarlyGameIds(userId: string): Promise<string[]> {
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) return [];
+  const { data } = await supabase.from("game_access").select("game_id").eq("user_id", userId);
+  return (data ?? []).map((row) => row.game_id as string);
+}
+
+/**
+ * Published games, or all of them for the admin page. With a visitor, also the games they
+ * were given, and the ones in `partyGameIds`, which their party's host may have brought.
+ */
+export async function getGames(
+  includeUnpublished = false,
+  { userId, partyGameIds = [] }: { userId?: string; partyGameIds?: string[] } = {}
+): Promise<Game[]> {
   ensureLocalSeed();
   const supabase = getSupabaseBrowserClient();
   if (supabase) {
-    const load = (columns: string) => {
-      const query = supabase
-        .from("games")
-        .select(columns)
-        .order("created_at", { ascending: false });
-      return includeUnpublished ? query : query.eq("is_published", true);
-    };
-    let { data, error } = await load("*, game_tag_links(game_tags(slug))");
-    // A database without migration 007 has no tags
-    if (error?.code === "PGRST200") ({ data, error } = await load("*"));
-    if (error) {
-      throw new Error(`Failed to load games: ${error.message}`);
-    }
     type Row = Game & { game_tag_links?: Array<{ game_tags: { slug: string } | null }> };
+    const load = async (ids?: string[]): Promise<Row[]> => {
+      const read = (columns: string) => {
+        const query = supabase
+          .from("games")
+          .select(columns)
+          .order("created_at", { ascending: false });
+        if (ids) return query.in("id", ids);
+        return includeUnpublished ? query : query.eq("is_published", true);
+      };
+      let { data, error } = await read("*, game_tag_links(game_tags(slug))");
+      // A database without migration 007 has no tags
+      if (error?.code === "PGRST200") ({ data, error } = await read("*"));
+      if (error) {
+        throw new Error(`Failed to load games: ${error.message}`);
+      }
+      return (data ?? []) as unknown as Row[];
+    };
+    const [rows, early] = await Promise.all([load(), userId ? getEarlyGameIds(userId) : ([] as string[])]);
+    const hidden = [...early, ...partyGameIds].filter((id) => !rows.some((row) => row.id === id));
+    if (hidden.length) rows.push(...(await load([...new Set(hidden)])));
     return sortGames(
-      ((data ?? []) as unknown as Row[]).map(({ game_tag_links: links, ...game }) => ({
+      rows.map(({ game_tag_links: links, ...game }) => ({
         ...game,
+        ...(early.includes(game.id) && { early_access: true }),
         tags: (links ?? []).flatMap((link) => link.game_tags?.slug ?? []).sort(),
       }))
     );

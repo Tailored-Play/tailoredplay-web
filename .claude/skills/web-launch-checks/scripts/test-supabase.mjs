@@ -223,8 +223,12 @@ async function rest(req, url, body) {
 
   const params = [];
   const where = [...url.searchParams]
-    .filter(([k, v]) => /^(eq|neq)\./.test(v) && !k.includes("."))
+    .filter(([k, v]) => /^(eq|neq|in)\./.test(v) && !k.includes("."))
     .map(([k, v]) => {
+      if (v.startsWith("in.")) {
+        params.push(v.slice(4, -1).split(","));
+        return `${id(k)}::text = any ($${params.length}::text[])`;
+      }
       params.push(v.slice(v.indexOf(".") + 1));
       return `${id(k)}::text ${v.startsWith("eq") ? "=" : "<>"} $${params.length}`;
     });
@@ -238,7 +242,7 @@ async function rest(req, url, body) {
       ? ` || jsonb_build_object('pass_orders', jsonb_build_array(jsonb_build_object('count',
           (select count(*) from pass_orders o where o.promo_code_id = t.id and o.status <> 'pending'))))`
       : "";
-    const profile = select.includes("profile:profiles(*)")
+    const profile = /profile:profiles(!\w+)?\(/.test(select)
       ? ` || jsonb_build_object('profile', (select to_jsonb(p) from profiles p where p.id = t.user_id))`
       : "";
     const tags = select.includes("game_tag_links(game_tags(slug))")

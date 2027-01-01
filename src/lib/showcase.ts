@@ -1,4 +1,4 @@
-import { sizeProblem } from "@/lib/games";
+import { isGameOpen, sizeProblem } from "@/lib/games";
 import { Game, PlayStyle } from "@/types/database";
 
 /** The rows, the finder and queues stay hidden until this many games can be played. */
@@ -7,7 +7,7 @@ export const SHOWCASE_MIN_GAMES = 8;
 export const MINUTES_BETWEEN = 2;
 
 export const isShowcaseOpen = (games: Game[] | null) =>
-  (games ?? []).filter((g) => !g.coming_soon).length >= SHOWCASE_MIN_GAMES;
+  (games ?? []).filter(isGameOpen).length >= SHOWCASE_MIN_GAMES;
 
 /** What the visitor and everyone else play. Lists of game ids. */
 export interface Shelf {
@@ -219,7 +219,7 @@ export interface GameRow {
 
 /** The tabs of the showcase, in order. One without enough to show is left out. */
 export function showcaseRows(games: Game[], shelf: Shelf, group: Group): GameRow[] {
-  const ready = games.filter((g) => !g.coming_soon);
+  const ready = games.filter(isGameOpen);
   const pick = (ids: string[]) =>
     ids.flatMap((id) => ready.find((g) => g.id === id) ?? []);
   const usual = { ...group, players: group.players ?? shelf.usual_players };

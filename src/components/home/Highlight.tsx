@@ -58,9 +58,11 @@ interface HighlightProps {
 /** The picture takes the right half of the page, up to its edge, with the game on a card. */
 export function Highlight({ game, spotlight }: HighlightProps) {
   const { lang, t } = useLang();
-  const label = game?.coming_soon
-    ? t("Coming soon", "Próximamente")
-    : spotlight.stop && tabNames(t)[spotlight.stop.key];
+  const label = game?.early_access
+    ? t("Early access for you", "Acceso anticipado para vos")
+    : game?.coming_soon
+      ? t("Coming soon", "Próximamente")
+      : spotlight.stop && tabNames(t)[spotlight.stop.key];
   if (!game) return <div className="min-h-80 bg-stage-glow lg:absolute lg:inset-y-0 lg:left-[47%] lg:right-0" />;
   return (
     <div className="relative flex min-h-96 flex-col justify-end overflow-hidden lg:absolute lg:inset-y-0 lg:left-[47%] lg:right-0 lg:rounded-l-[4rem] lg:shadow-[-14px_0_0_var(--color-stage-glow)]">

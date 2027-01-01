@@ -127,6 +127,8 @@ export interface Game {
   is_published: boolean;
   /** Listed, but nobody can start it yet. */
   coming_soon: boolean;
+  /** Given to this visitor, who can host it before everyone else. Not a column. */
+  early_access?: boolean;
   sort_order: number;
   tagline: string;
   /** One step per line. */
@@ -268,6 +270,14 @@ export interface PromoCode {
 }
 
 /** A row in the admin people search. */
+/** A game that an admin gave to someone. */
+export interface GameAccess {
+  game_id: string;
+  user_id: string;
+  /** The name of that person. */
+  username: string;
+}
+
 export interface Person {
   id: string;
   username: string;

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { GameCard, GameFacts, GamePicture } from "@/components/games/GameCard";
 import { useHostParty } from "@/components/home/PartyDoor";
 import { CREDITS } from "@/lib/credits";
-import { gameText } from "@/lib/games";
+import { gameText, isGameOpen } from "@/lib/games";
 import { useLang } from "@/lib/i18n";
 import { useGames } from "@/lib/use-games";
 import { useTags } from "@/lib/use-tags";
@@ -103,7 +103,12 @@ export function GamePage({ slug }: { slug: string }) {
               ))}
             </ul>
           )}
-          {game.coming_soon ? (
+          {game.early_access && (
+            <p className="mt-7 text-lg font-semibold text-link">
+              {t("Early access for you", "Acceso anticipado para vos")}
+            </p>
+          )}
+          {!isGameOpen(game) ? (
             <p className="mt-7 text-lg font-semibold text-link">
               {t("Coming soon", "Próximamente")}
             </p>
