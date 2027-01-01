@@ -120,7 +120,10 @@ export const sortGames = (rows: Array<Partial<Game> & { slug: string }>) =>
 export const isGameOpen = (game: Game) => Boolean(game.early_access) || !game.coming_soon;
 
 /** Concept art for the waiting screen, 1920 x 1080, by slug. Without one the cover is shown. */
-const WAITING_ART: Record<string, string> = {};
+const WAITING_ART: Record<string, string> = {
+  housemates: "/art/housemates-waiting.webp",
+  sands: "/art/sands-waiting.webp",
+};
 export const waitingArt = (game: Game) => WAITING_ART[game.slug] ?? game.thumbnail_url;
 
 /** The parts of a game that players read, in their language. */

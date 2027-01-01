@@ -155,7 +155,7 @@ async function auth(req, url, body) {
     if (!u) return fail("server_error", "unexpected_failure");
     Object.assign(u, { email: google.email, google: google.email, is_anonymous: false });
     await db.query(
-      "update auth.users set email = $1, is_anonymous = false where id = $2",
+      "update auth.users set email = $1, email_confirmed_at = now(), is_anonymous = false where id = $2",
       [u.email, u.id]
     );
     trip.user = u;
@@ -198,7 +198,7 @@ async function auth(req, url, body) {
     }
     Object.assign(u, { email: body.email, is_anonymous: false });
     await db.query(
-      "update auth.users set email = $1, is_anonymous = false where id = $2",
+      "update auth.users set email = $1, email_confirmed_at = now(), is_anonymous = false where id = $2",
       [u.email, u.id]
     );
     return [200, session(u)];
@@ -216,7 +216,7 @@ async function rest(req, url, body) {
       `select to_jsonb(r) r from ${id(table)}(${list}) r`,
       args.map(([, v]) => v)
     );
-    return ["admin_find_people", "admin_list_orders"].includes(table)
+    return ["admin_find_people", "admin_list_game_access", "admin_list_orders"].includes(table)
       ? rows.map((x) => x.r)
       : (rows[0]?.r ?? null);
   }

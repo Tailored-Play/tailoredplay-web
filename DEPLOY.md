@@ -51,8 +51,8 @@ vinext, which runs the same Next.js code (`vite.config.mts`, `cloudflare.config.
    4 seconds after loading, the art goes when the timer ends. Put a game's credits in `src/lib/credits.ts`
    before its build goes public, and its concept art in `WAITING_ART` in `src/lib/games.ts`.
 
-10. **Games for chosen people.** Needs migration `011` (not `010`). In `/admin`, "Chosen people" gives
-    a "Coming soon" or hidden game to one person, who can then host it for a party. The game files
+10. **Games for chosen people.** Needs migrations `011` and `013` (not `010`). In `/admin`, "Give games" gives
+    a "Coming soon" or hidden game to an email or a username. That person can then host it. The game files
     themselves stay readable for anyone who knows their address.
 
 11. **Equal points for equal scores.** Needs migration `012`. Points already given do not change.

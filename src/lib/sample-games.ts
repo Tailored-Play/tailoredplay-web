@@ -143,7 +143,7 @@ const makeSamples = (): Game[] => [
     slug: "housemates", title: "Housemates", min: 2, max: 4, minutes: 10, age: 10, experience: 1,
     tagline: "Decorate one flat together while each of you hides your own wishes.",
     es: "Decoren juntos un departamento mientras cada quien esconde sus deseos.",
-    style: "competitive" as const, accent: "#ffab8f", picture: "/art/housemates-cover.webp", day: 24,
+    style: "cooperative" as const, accent: "#ffab8f", picture: "/art/housemates-cover.webp", day: 24,
   },
   {
     slug: "sands", title: "Sands of Time", min: 2, max: 8, minutes: 5, age: 10, experience: 1,

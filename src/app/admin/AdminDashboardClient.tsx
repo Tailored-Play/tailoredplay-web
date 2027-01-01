@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { AdSettings } from "@/components/admin/AdSettings";
+import { GameAccessPanel } from "@/components/admin/GameAccessPanel";
 import { GamesPanel } from "@/components/admin/GamesPanel";
 import { OrdersPanel } from "@/components/admin/OrdersPanel";
 import { PartiesPanel } from "@/components/admin/PartiesPanel";
@@ -13,6 +14,7 @@ import { useAuth } from "@/providers/AuthProvider";
 const TABS = {
   games: "Games",
   tags: "Tags",
+  access: "Give games",
   people: "Codes and people",
   orders: "Purchases and refunds",
   settings: "Prices and ads",
@@ -43,6 +45,7 @@ export default function AdminDashboardClient() {
       </nav>
       {tab === "games" && <GamesPanel />}
       {tab === "tags" && <TagsPanel />}
+      {tab === "access" && <GameAccessPanel />}
       {tab === "people" && <PassesPanel onChanged={() => void refreshState()} />}
       {tab === "orders" && <OrdersPanel />}
       {tab === "settings" && (

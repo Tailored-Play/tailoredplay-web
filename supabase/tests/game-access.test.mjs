@@ -81,3 +81,48 @@ test("after taking it back the running match goes on, and no new one starts", as
   await assert.rejects(as(HOST, `update parties set current_round = 2 where id = '${PARTY}'`), /not open yet/);
   assert.equal(await sees(HOST, HIDDEN), false);
 });
+
+test("an admin gives a game by email or username", async () => {
+  const byName = (who, game) => as(ADMIN, `select admin_give_game('${who}', '${game}') as name`);
+  const list = () => as(ADMIN, "select username, email, user_id from admin_list_game_access()");
+  await db.exec(`
+    delete from game_access;
+    update profiles set username = 'TestHost' where id = '${HOST}';
+    update profiles set username = 'Same' where id in ('${GUEST}', '${OTHER}');
+    update auth.users set email = 'Other@Example.com', email_confirmed_at = now() where id = '${OTHER}';
+  `);
+  await assert.rejects(as(HOST, `select admin_give_game('TestHost', '${SOON}')`), /Admins only/);
+  await assert.rejects(as(HOST, "select * from admin_list_game_access()"), /Admins only/);
+  await assert.rejects(byName("nobody", SOON), /Nobody has this username/);
+  await assert.rejects(byName("same", SOON), /Several people/);
+  await assert.rejects(byName("not an@email", SOON), /check constraint/);
+  assert.equal((await byName(" testhost ", SOON))[0].name, "TestHost");
+  assert.equal((await byName("testhost", SOON))[0].name, "TestHost", "twice is fine");
+  assert.equal((await byName("OTHER@example.com", SOON))[0].name, "Same");
+  assert.equal((await list()).length, 2);
+});
+
+test("a game waits for an email until that person proves it is theirs", async () => {
+  await db.exec("delete from game_access");
+  const NEW = "99999999-9999-4999-8999-999999999999";
+  assert.equal((await as(ADMIN, `select admin_give_game('New@Example.com', '${HIDDEN}') as name`))[0].name, null);
+  assert.deepEqual(await as(ADMIN, "select email, user_id from admin_list_game_access()"), [{ email: "new@example.com", user_id: null }]);
+  assert.equal((await as(HOST, "select * from game_access_waiting")).length, 0);
+  await assert.rejects(as(HOST, `insert into game_access_waiting (email, game_id) values ('x@example.com', '${SOON}')`), /permission denied/);
+
+  await db.exec(`insert into auth.users (id, email, is_anonymous) values ('${NEW}', 'new@example.com', false)`);
+  assert.equal(await sees(NEW, HIDDEN), false, "an email that is not confirmed gets nothing");
+  await db.exec(`update auth.users set email_confirmed_at = now() where id = '${NEW}'`);
+  assert.equal(await sees(NEW, HIDDEN), true);
+  assert.equal((await db.query("select * from game_access_waiting")).rows.length, 0);
+
+  // Someone whose email is confirmed from the start, as with Google
+  await as(ADMIN, `select admin_give_game('google@example.com', '${HIDDEN}')`);
+  const G = "88888888-8888-4888-8888-888888888888";
+  await db.exec(`insert into auth.users (id, email, email_confirmed_at, is_anonymous) values ('${G}', 'google@example.com', now(), false)`);
+  assert.equal(await sees(G, HIDDEN), true);
+
+  await as(ADMIN, `select admin_give_game('typo@example.com', '${HIDDEN}')`);
+  await as(ADMIN, "delete from game_access_waiting where email = 'typo@example.com'");
+  assert.equal((await as(ADMIN, "select * from admin_list_game_access() where user_id is null")).length, 0);
+});

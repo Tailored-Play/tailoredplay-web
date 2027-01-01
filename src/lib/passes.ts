@@ -3,7 +3,6 @@ import type { Translate } from "@/lib/i18n";
 import {
   AdminOrder,
   CancellationRequest,
-  GameAccess,
   PassOrder,
   PassQuote,
   Person,
@@ -151,26 +150,6 @@ export const setDiscount = (userId: string, percentOff: number) =>
           .upsert({ user_id: userId, percent_off: percentOff })
       )
     : run<void>(client().from("user_discounts").delete().eq("user_id", userId));
-
-/** Every game given to someone. Null in a database without migration 011. */
-export async function listGameAccess(): Promise<GameAccess[] | null> {
-  const { data, error } = await client()
-    .from("game_access")
-    .select("game_id, user_id, profile:profiles!game_access_user_id_fkey(username)")
-    .order("created_at");
-  if (error) {
-    if (error.code === "PGRST205" || error.code === "42P01") return null;
-    throw new Error(error.message);
-  }
-  type Row = { game_id: string; user_id: string; profile: { username: string } | null };
-  return (data as unknown as Row[]).map(({ profile, ...row }) => ({ ...row, username: profile?.username ?? "" }));
-}
-
-export const giveGame = (userId: string, gameId: string) =>
-  run<void>(client().from("game_access").insert({ user_id: userId, game_id: gameId }));
-
-export const takeGameBack = (userId: string, gameId: string) =>
-  run<void>(client().from("game_access").delete().eq("user_id", userId).eq("game_id", gameId));
 
 /** Codes with the number of finished uses. */
 export async function listPromoCodes(): Promise<PromoCode[]> {

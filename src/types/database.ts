@@ -273,9 +273,10 @@ export interface PromoCode {
 /** A game that an admin gave to someone. */
 export interface GameAccess {
   game_id: string;
-  user_id: string;
-  /** The name of that person. */
-  username: string;
+  /** Null while the game waits for that email to sign in. */
+  user_id: string | null;
+  username: string | null;
+  email: string | null;
 }
 
 export interface Person {
