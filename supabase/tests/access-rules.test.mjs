@@ -143,6 +143,21 @@ test("scores keep one row per player and round, ranked by the server", async () 
   ]);
 });
 
+test("equal scores get equal points, and the next place is skipped", async () => {
+  await db.query(`insert into party_members (party_id, user_id, role) values ('${PARTY}', '${OUTSIDER}', 'player')`);
+  const points = async (round) =>
+    (await db.query(`select party_points from scores where party_id = '${PARTY}' and round_number = ${round} order by 1 desc`)).rows.map((r) => r.party_points);
+  const send = (user, round, score) => as(user, `select submit_party_score('${PARTY}', '${GAME}', ${round}, ${score})`);
+  for (const user of [HOST, GUEST, OUTSIDER]) await send(user, 8, 20);
+  assert.deepEqual(await points(8), [100, 100, 100]);
+  await send(HOST, 9, 5);
+  await send(GUEST, 9, 20);
+  await send(OUTSIDER, 9, 20);
+  assert.deepEqual(await points(9), [100, 100, 65]);
+  await db.query(`delete from scores where party_id = '${PARTY}' and round_number > 7`);
+  await db.query(`delete from party_members where party_id = '${PARTY}' and user_id = '${OUTSIDER}'`);
+});
+
 test("only members can use the party's realtime channel", async () => {
   const send = `insert into realtime.messages (topic) values ('party:${PARTY}')`;
   await as(GUEST, send);

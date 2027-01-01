@@ -1081,17 +1081,16 @@ function saveScoreLocally(params: SubmitScoreParams): ScoreEntry {
       ? allScores.map((s, i) => (i === existingIdx ? entry : s))
       : [...allScores, entry];
 
-  // Re-rank all scores in the same (partyId, roundNumber) descending to assign normalized Party Points
-  const roundScores = nextScores
-    .filter(
-      (s) =>
-        s.party_id === params.partyId && s.round_number === params.roundNumber
-    )
-    .sort((a, b) => b.score_value - a.score_value);
+  // Re-rank all scores in the same (partyId, roundNumber) to assign normalized Party Points
+  const roundScores = nextScores.filter(
+    (s) => s.party_id === params.partyId && s.round_number === params.roundNumber
+  );
 
   const rankMap = new Map<string, number>();
-  roundScores.forEach((s, index) => {
-    rankMap.set(s.id, calculateNormalizedPartyPoints(index));
+  roundScores.forEach((s) => {
+    // Equal scores share a place and its points
+    const better = roundScores.filter((other) => other.score_value > s.score_value).length;
+    rankMap.set(s.id, calculateNormalizedPartyPoints(better));
   });
 
   const normalizedScores = nextScores.map((s) =>

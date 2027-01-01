@@ -11,15 +11,13 @@ interface Player {
   name: string;
   avatar: string;
   points: number;
-  raw: number;
 }
 
-/** Second, first, third, as on a real podium. */
-const PODIUM = [
-  { place: 1, height: "h-24", color: "on-light bg-[#c9d3ee]" },
-  { place: 0, height: "h-36", color: "bg-sun" },
-  { place: 2, height: "h-16", color: "on-light bg-[#ffb48a]" },
-];
+const PODIUM: Record<number, string> = {
+  1: "h-36 bg-sun",
+  2: "h-24 on-light bg-[#c9d3ee]",
+  3: "h-16 on-light bg-[#ffb48a]",
+};
 
 /** Party points add up over every round and game. */
 export function Standings({
@@ -60,7 +58,6 @@ export function Standings({
         name: profile?.username || guest,
         avatar: profile?.avatar_url || generateAvatarUrl(profile?.username || id),
         points: 0,
-        raw: 0,
       };
       byId.set(id, player);
       return player;
@@ -69,11 +66,15 @@ export function Standings({
     scores.forEach((s) => {
       const player = find(s.user_id, s.profile);
       player.points += Number(s.party_points || 0);
-      player.raw += Number(s.score_value || 0);
     });
-    return [...byId.values()].sort((a, b) => b.points - a.points || b.raw - a.raw);
+    const all = [...byId.values()].sort((a, b) => b.points - a.points);
+    // Equal points share a place: 1, 1, 3
+    return all.map((p) => ({ ...p, place: 1 + all.filter((other) => other.points > p.points).length }));
   }, [members, scores, guest]);
 
+  const winners = players.filter((p) => p.place <= 3);
+  // Second, first, third, as on a real podium
+  const podium = winners.length === 3 ? [winners[1], winners[0], winners[2]] : winners.length === 2 ? [winners[1], winners[0]] : winners;
   const hasPoints = scores.length > 0;
   const label = (p: Player) => (p.id === currentUserId ? `${p.name} (${t("you", "vos")})` : p.name);
 
@@ -124,25 +125,22 @@ export function Standings({
         </p>
       ) : (
         <>
-          <div aria-hidden="true" className="mx-auto mt-8 flex max-w-xl items-end justify-center gap-2 sm:gap-3">
-            {PODIUM.map(({ place, height, color }) => {
-              const player = players[place];
-              return player ? (
-                <div key={place} className="min-w-0 flex-1 text-center">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={player.avatar} alt="" className="mx-auto h-14 w-14 rounded-2xl" />
-                  <p className="mt-2 truncate font-bold">{player.name}</p>
-                  <div className={`mt-2 flex items-center justify-center rounded-t-2xl font-display text-4xl font-extrabold ${height} ${color}`}>
-                    {place + 1}
-                  </div>
+          <div aria-hidden="true" className="mx-auto mt-8 flex max-w-2xl items-end justify-center gap-2 sm:gap-3">
+            {podium.map((player) => (
+              <div key={player.id} className="min-w-0 flex-1 text-center">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={player.avatar} alt="" className="mx-auto h-14 w-14 max-w-full rounded-2xl" />
+                <p className="mt-2 truncate font-bold">{player.name}</p>
+                <div className={`mt-2 flex items-center justify-center rounded-t-2xl font-display text-4xl font-extrabold ${PODIUM[player.place]}`}>
+                  {player.place}
                 </div>
-              ) : null;
-            })}
+              </div>
+            ))}
           </div>
           <ol className="divide-y-2 divide-line border-t-2 border-line">
-            {players.map((player, i) => (
+            {players.map((player) => (
               <li key={player.id} className="flex items-center gap-4 py-3">
-                <span className="w-7 text-center font-display text-xl font-extrabold">{i + 1}</span>
+                <span className="w-7 text-center font-display text-xl font-extrabold">{player.place}</span>
                 <span className="min-w-0 flex-1 truncate text-lg font-semibold">{label(player)}</span>
                 <span className="font-display text-xl font-extrabold">{player.points} pts</span>
               </li>

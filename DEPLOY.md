@@ -55,6 +55,8 @@ vinext, which runs the same Next.js code (`vite.config.mts`, `cloudflare.config.
     a "Coming soon" or hidden game to one person, who can then host it for a party. The game files
     themselves stay readable for anyone who knows their address.
 
+11. **Equal points for equal scores.** Needs migration `012`. Points already given do not change.
+
 ## Trying payments
 `TEST_SITE=true` builds and publishes a second copy at `test.tailoredplay.net`, so a test card
 can never pay on the real site. It uses the real database: turn a pass on in "Prices and ads" only
