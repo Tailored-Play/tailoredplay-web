@@ -44,6 +44,13 @@ const sql = async (text) => (await fetch(`${SUPA}/sql`, { method: "POST", body: 
   await host.getByRole("button", { name: "Start for everyone" }).click();
   await Promise.all([ready(host, 1), ready(guest, 1)]);
 
+  await guest.context().setOffline(true);
+  await emit(guest, "SubmitScore", { score: 777 });
+  await guest.waitForTimeout(8000);
+  check("without a connection nothing arrives", (await scores()) === "");
+  await guest.context().setOffline(false);
+  await stored("the score arrives once the connection is back", "1:777");
+
   // The first score is slow on the network
   let sends = 0;
   await guest.route("**/rpc/submit_party_score", async (route) => {

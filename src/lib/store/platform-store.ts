@@ -1006,18 +1006,29 @@ interface SubmitScoreParams {
   metadata?: Record<string, unknown>;
 }
 
+/** A player whose connection drops right at the end still gets their points. */
+const SCORE_RETRY_MS = 3000;
+const SCORE_TRIES = 60;
+
 export async function submitPlayerScore(
   params: SubmitScoreParams
 ): Promise<ScoreEntry> {
   const supabase = getSupabaseBrowserClient();
   if (supabase) {
-    const { data, error } = await supabase.rpc("submit_party_score", {
-      p_party_id: params.partyId,
-      p_game_id: params.gameId,
-      p_round_number: params.roundNumber,
-      p_score_value: params.scoreValue,
-      p_metadata: params.metadata || {},
-    });
+    const send = () =>
+      supabase.rpc("submit_party_score", {
+        p_party_id: params.partyId,
+        p_game_id: params.gameId,
+        p_round_number: params.roundNumber,
+        p_score_value: params.scoreValue,
+        p_metadata: params.metadata || {},
+      });
+    let { data, error, status } = await send();
+    // Status 0: it never reached the server. A refusal is final.
+    for (let tries = 1; status === 0 && tries < SCORE_TRIES; tries++) {
+      await new Promise((resolve) => setTimeout(resolve, SCORE_RETRY_MS));
+      ({ data, error, status } = await send());
+    }
     if (error || !data) {
       throw new Error(
         `Failed to submit score: ${error?.message || "Unknown error"}`
