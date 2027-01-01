@@ -171,14 +171,22 @@ function RealUnityBinaryMount({
     codeUrl: `${cleanBase}/${prefix}.wasm${suffix}`,
   });
 
+  // A game can say it is ready before the loader counts it as loaded. What the page answers in
+  // between, such as who plays, waits here. The last message of each kind counts.
+  const earlyRef = useRef(new Map<string, [go: string, param?: string]>());
   useEffect(() => {
-    onSendMessageReady(
-      (go, method, param) => {
-        if (isLoaded) {
-          sendMessage(go, method, param);
-        }
-      }
-    );
+    const early = earlyRef.current;
+    if (!isLoaded) {
+      onSendMessageReady((go, method, param) => early.set(method, [go, param]));
+      return;
+    }
+    onSendMessageReady(sendMessage);
+    // The session first: the others add to it
+    const first = early.get("InitializeSession");
+    if (first) sendMessage(first[0], "InitializeSession", first[1]);
+    early.delete("InitializeSession");
+    for (const [method, [go, param]] of early) sendMessage(go, method, param);
+    early.clear();
   }, [isLoaded, sendMessage, onSendMessageReady]);
 
   useEffect(() => {
